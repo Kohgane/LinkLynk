@@ -990,6 +990,17 @@
    "poster": "/fly/v2/cine/trolltunga.jpg",
    "src": "copernicus-dem+sentinel2+bluemarble"
   },
+  "tromso": {
+   "built": "2026-11-28",
+   "bytes": 912691,
+   "dur": 6.0,
+   "endPitch": -18.0,
+   "endRange": 15600,
+   "fps": 20,
+   "mp4": "/fly/v2/cine/tromso.mp4",
+   "poster": "/fly/v2/cine/tromso.jpg",
+   "src": "copernicus-dem+sentinel2+bluemarble"
+  },
   "uluru": {
    "built": "2026-10-30",
    "bytes": 469520,
