@@ -66,6 +66,17 @@
    "poster": "/fly/v2/cine/annapurna.jpg",
    "src": "copernicus-dem+sentinel2+bluemarble"
   },
+  "antarctic-peninsula": {
+   "built": "2026-11-28",
+   "bytes": 670202,
+   "dur": 6.0,
+   "endPitch": -16.0,
+   "endRange": 30720,
+   "fps": 20,
+   "mp4": "/fly/v2/cine/antarctic-peninsula.mp4",
+   "poster": "/fly/v2/cine/antarctic-peninsula.jpg",
+   "src": "copernicus-dem+sentinel2+bluemarble"
+  },
   "antelope-canyon": {
    "built": "2026-11-11",
    "bytes": 1082679,
