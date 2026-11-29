@@ -1951,27 +1951,32 @@ def _pig_out(picks):
 _PIG_PH = {}
 
 
-def _pig_photo_one(name, lat=None, lng=None):
+def _pig_photo_one(name, lat=None, lng=None, q=""):
     """네이버 지도에서 가게를 찾아 사진 3장 — 음식·가게 사진. 못 찾으면 빈 목록."""
     import re as _re, urllib.parse as _upq
-    k = (name, round(float(lat), 3) if lat else None, round(float(lng), 3) if lng else None)
+    k = (name, q, round(float(lat), 3) if lat else None, round(float(lng), 3) if lng else None)
     if k in _PIG_PH:
         return _PIG_PH[k]
     out = []
     try:
         hdr = {"Referer": "https://map.naver.com/", "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0 Safari/537.36"}
-        q = "https://map.naver.com/p/api/search/instant-search?query=" + _upq.quote(name)
-        if lat and lng:
-            q += "&coords=%s,%s" % (lat, lng)
-        with _ur.urlopen(_ur.Request(q, headers=hdr), timeout=6) as r:
+        # instant-search 는 coords 가 없으면 결과가 비어 온다 — 없으면 서울 시청을 기준점으로
+        u = "https://map.naver.com/p/api/search/instant-search?query=%s&coords=%s,%s" % (
+            _upq.quote(name), lat or 37.5665, lng or 126.978)
+        with _ur.urlopen(_ur.Request(u, headers=hdr), timeout=6) as r:
             pl = (json.loads(r.read()).get("place") or [])
         norm = lambda t: _re.sub(r"\s+|[()·]", "", t or "")
         n0 = norm(name)
-        best = None
-        for c in pl[:6]:
+        toks = [w for w in (q or "").replace(name, " ").split() if len(w) >= 2]   # q = 상호 + 주소 → 주소 낱말로 같은 이름 지점 가른다
+        best, bs = None, -1
+        for c in pl[:8]:
             t = norm(c.get("title"))
-            if t and (t == n0 or t in n0 or n0 in t):
-                best = c; break
+            if not t or not (t == n0 or t in n0 or n0 in t):
+                continue
+            ad = (c.get("roadAddress") or "") + " " + (c.get("jibunAddress") or "")
+            sc = sum(1 for w in toks if w in ad) * 10 + (5 if t == n0 else 0)
+            if sc > bs:
+                best, bs = c, sc
         if best is None and pl and lat and lng:
             best = pl[0] if norm(pl[0].get("title"))[:2] == n0[:2] else None
         if best:
@@ -1998,7 +2003,7 @@ def dwaeji_photos_api():
     if not items:
         return jsonify({"ok": True, "photos": []})
     with _cf.ThreadPoolExecutor(max_workers=6) as ex:
-        res = list(ex.map(lambda x: _pig_photo_one(str(x["name"])[:40], x.get("lat"), x.get("lng")) if str(x.get("cc") or "KR") in ("", "KR") else [], items))
+        res = list(ex.map(lambda x: _pig_photo_one(str(x["name"])[:40], x.get("lat"), x.get("lng"), str(x.get("q") or "")[:80]) if str(x.get("cc") or "KR") in ("", "KR") else [], items))
     return jsonify({"ok": True, "photos": res})
 
 
