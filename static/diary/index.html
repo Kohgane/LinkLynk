@@ -1,0 +1,283 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="manifest" href="/diary/manifest.json">
+<link rel="icon" href="/diary/icon-192.png"><link rel="apple-touch-icon" href="/diary/icon-192.png">
+<meta name="theme-color" content="#101828">
+<meta property="og:title" content="하늘일기 · Sky Diary — one sky a day">
+<meta property="og:description" content="Catch today's colors. Find your sky twin on Earth.">
+<meta property="og:image" content="https://linklynk.onrender.com/diary/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<title>하늘일기 · Sky Diary</title>
+<style>
+:root{--bg:#0f1420;--ink:#e9edf5;--dim:#8a94a8;--line:#ffffff1c;--card:rgba(22,28,43,.78);--acc:#8fb4e8;--dimbg:.55}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{background:#0c111c}
+body{margin:0;background:linear-gradient(180deg,#101828,#0c111c 60%);background-attachment:fixed;color:var(--ink);font-family:"Noto Serif KR","Noto Serif SC","Noto Serif JP",ui-serif,Georgia,serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:calc(14px + env(safe-area-inset-top)) 12px calc(40px + env(safe-area-inset-bottom))}
+#bgL{position:fixed;inset:0;z-index:-2;background-size:cover;background-position:center;transition:opacity .6s;opacity:0}
+#bgL.on{opacity:1}
+body.themed{background:transparent}
+#bgD{position:fixed;inset:0;z-index:-1;background:#070a12;opacity:0;pointer-events:none}
+#bgL.on~#bgD{opacity:var(--dimbg)}
+.hd{width:100%;max-width:430px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+h1{font-size:21px;margin:0;letter-spacing:3px;font-weight:900;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+h1 s{text-decoration:none;color:var(--acc)}
+.mon{font-size:13px;color:var(--dim)}
+.ib{flex:none;width:34px;height:34px;border-radius:11px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:16px;display:flex;align-items:center;justify-content:center;cursor:pointer;backdrop-filter:blur(6px)}
+.today{width:100%;max-width:430px;margin:14px 0 6px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;display:flex;gap:12px;align-items:center;backdrop-filter:blur(8px)}
+.today .ph{width:74px;height:74px;border-radius:14px;background:#1d2537;display:flex;align-items:center;justify-content:center;font-size:26px;overflow:hidden;flex:0 0 74px}
+.today .ph img{width:100%;height:100%;object-fit:cover}
+.today .tx{flex:1;min-width:0}
+.today .t1{font-size:14.5px;font-weight:800}
+.today .t2{font-size:12px;color:var(--dim);margin-top:3px;line-height:1.5}
+.snap{font-family:inherit;background:#28324ae6;border:1px solid #3a4763;color:var(--ink);padding:11px 14px;border-radius:12px;font-size:13.5px;font-weight:800;text-align:center;cursor:pointer;white-space:nowrap}
+input[type=file]{display:none}
+.chips{display:flex;gap:6px;margin-top:8px}
+.chips i{width:22px;height:22px;border-radius:7px;border:1px solid #ffffff22}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;width:100%;max-width:430px;margin-top:14px}
+.dow{font-size:10px;color:var(--dim);text-align:center;padding:2px 0}
+.day{aspect-ratio:1;border-radius:11px;background:rgba(20,26,41,.82);border:1px solid var(--line);position:relative;overflow:hidden;display:flex;align-items:flex-start;justify-content:flex-start}
+.day span{font-size:9.5px;color:#ffffffaa;margin:4px 0 0 5px;position:relative;z-index:2;text-shadow:0 1px 2px #0008}
+.day img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.92}
+.day.fill{border-color:#ffffff2e}
+.day.todaycell{outline:2px solid var(--acc);outline-offset:-2px}
+.pal{width:100%;max-width:430px;margin-top:16px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;backdrop-filter:blur(8px)}
+.pal .t{font-size:13.5px;font-weight:800;margin-bottom:10px}
+.pal .strip{display:flex;height:44px;border-radius:12px;overflow:hidden;border:1px solid #ffffff1a}
+.pal .strip i{flex:1}
+.pal .n{font-size:11px;color:var(--dim);margin-top:8px;line-height:1.55}
+.snaps{display:flex;flex-direction:column;gap:6px}.snap.alt{background:#1d2537e6;font-weight:700;padding:8px 12px}
+.day.pickable{cursor:pointer}.day.pickable span::after{content:"+";margin-left:2px;opacity:.5}
+.foot{margin-top:14px;font-size:10.5px;color:var(--dim);text-align:center;line-height:1.7}
+.sheet{position:fixed;inset:0;z-index:50;background:rgba(5,8,14,.72);display:none;align-items:flex-end;justify-content:center}
+.sheet.on{display:flex}
+.sheet .bx{width:100%;max-width:460px;max-height:86vh;overflow:auto;background:#121827;border:1px solid #2a3550;border-radius:20px 20px 0 0;padding:18px 18px calc(22px + env(safe-area-inset-bottom))}
+.sheet h2{font-size:17px;margin:0 0 12px;display:flex;justify-content:space-between;align-items:center}
+.sheet h2 button{background:none;border:1px solid #2a3550;color:var(--ink);border-radius:9px;padding:5px 10px;font-family:inherit;font-size:13px}
+.sheet h3{font-size:13px;color:var(--acc);margin:16px 0 8px}
+.sheet p,.sheet li{font-size:13px;color:#c6ccd8;line-height:1.7}
+.sheet ul{padding-left:18px;margin:0}.sheet li{margin-bottom:8px}
+.langs{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+.opt{border:1px solid #2a3550;background:#17203a;color:var(--ink);border-radius:11px;padding:10px;font-family:inherit;font-size:13px;text-align:left;cursor:pointer}
+.opt.on{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.themes{display:flex;flex-direction:column;gap:6px}
+.thumb{width:100%;height:110px;border-radius:12px;background:#0c111c center/cover;border:1px solid #2a3550;margin-top:8px;display:none}
+input[type=range]{width:100%;accent-color:var(--acc)}
+</style></head><body>
+<div id="bgL"></div><div id="bgD"></div>
+<div class="hd"><h1 id="appName">하늘일기</h1><div class="mon" id="mon"></div><button class="ib" id="btnHelp" aria-label="help">?</button><button class="ib" id="btnSet" aria-label="settings">⚙</button></div>
+
+<div class="today">
+<label class="ph" for="pick" id="todayPh">📷</label>
+<div class="tx">
+<div class="t1" id="tt"></div>
+<div class="t2" id="ts"></div>
+<div class="chips" id="chips"></div>
+</div>
+<div class="snaps"><label class="snap" for="pick" id="lbCatch"></label><label class="snap alt" for="pickA" id="lbAlbum"></label></div>
+<input type="file" id="pick" accept="image/*" capture="environment" hidden>
+<input type="file" id="pickA" accept="image/*" hidden>
+<input type="file" id="pickBg" accept="image/*" hidden>
+</div>
+
+<div class="cal" id="cal"></div>
+
+<div class="pal">
+<div class="t" id="palT"></div>
+<div class="strip" id="strip"></div>
+<div class="n" id="palN"></div>
+</div>
+
+<div class="pal" id="worldBox" style="display:none">
+<div class="t" id="worldT"></div>
+<div class="strip" id="worldStrip"></div>
+<div class="n" id="twinN"></div>
+</div>
+<a id="playBadge" href="https://play.google.com/store/apps/details?id=app.samesky.twa" target="_blank" style="display:none;margin-top:14px;padding:11px 22px;border-radius:24px;background:#141b2b;border:1.5px solid #2a3550;color:#7ee2a8;text-decoration:none;font-weight:700;font-size:14px"></a>
+<button class="snap" id="shareBtn" style="width:100%;max-width:430px;margin-top:12px"></button>
+<div class="foot" id="foot"></div>
+
+<div class="sheet" id="helpS"><div class="bx"><h2><span id="helpT"></span><button data-close="helpS" class="cl"></button></h2><ul id="helpL"></ul><p style="margin-top:12px;font-size:11.5px"><a href="/diary/privacy.html" style="color:var(--acc)">Privacy</a></p></div></div>
+<div class="sheet" id="setS"><div class="bx"><h2><span id="setT"></span><button data-close="setS" class="cl"></button></h2>
+<h3 id="langT"></h3><div class="langs" id="langL"></div>
+<h3 id="themeT"></h3><div class="themes" id="themeL"></div>
+<div class="thumb" id="themePrev"></div>
+<h3 id="dimT"></h3><input type="range" id="dimR" min="0" max="85" step="5">
+</div></div>
+<script>
+const I18N={
+ko:{name:"하늘일기",tag:"하루 한 장, 오늘의 하늘",notYet:"아직 오늘 하늘이 없어요",hint:"하늘을 향해 한 장 — 그날의 색이 달력을 채웁니다.<br>빠진 날은 그냥 맑은 날. 목표도, 죄책감도 없어요.",catch:"📷 찍기",album:"🖼 앨범",pal:"이번 달 나의 하늘 — {n}/{d}일",palHint:"한 장마다 줄무늬 하나 — 월말엔 나만의 그라데이션이 됩니다.",full:"한 달의 하늘을 전부 담았어요. 이 띠가 당신의 {m}입니다.",world:"🌍 오늘, 같은 하늘 아래 — {n}곳",twin:"오늘 당신의 하늘 쌍둥이는 {c}에 있어요 — 거의 같은 색, {h}시간 차이.",twinNone:"하늘을 한 장 찍으면 지구 어딘가의 하늘 쌍둥이를 찾아 드려요.",share:"🌍 이번 달 하늘 공유하기",foot:"사진은 기기 밖으로 나가지 않아요 — 색 세 개만 여행합니다.<br>같은 날, 같은 하늘, 다른 곳.",filled:"{date} 하늘로 채웠어요.",saved:"오늘의 세 가지 색을 저장했어요 — 세계 하늘 띠에도 보냈어요(색만).",dawn:"새벽 하늘을 잡는 드문 사람",morning:"아침 하늘, 담았어요",noon:"한낮의 하늘, 담았어요",sunset:"노을을 잡았어요",night:"밤하늘, 담았어요",set:"설정",lang:"언어",theme:"배경 테마",help:"도움말",tNone:"기본(밤하늘)",tPhoto:"내 사진으로",tLast:"최근에 찍은 하늘",tShuffle:"이번 달 내 하늘 섞기",dim:"배경 어둡게",close:"닫기",pickPhoto:"사진 고르기",getPlay:"▶ Google Play에서 받기",shareTxt:"하루 한 장, 오늘의 하늘",
+helpBody:["<b>📷 찍기</b> — 하늘을 향해 한 장 찍으면 그 사진에서 색 세 개(위·가운데·수평선)를 뽑아 오늘 칸을 채워요.","<b>🖼 앨범</b> — 이미 찍어 둔 사진도 올릴 수 있어요. 이번 달에 찍은 사진이면 찍은 날짜 칸에 들어가요.","<b>지난 날 채우기</b> — 달력에서 비어 있는 지난 날(+ 표시)을 누르면 그날 사진을 골라 넣을 수 있어요.","<b>이번 달 띠</b> — 한 장마다 줄무늬가 하나씩 쌓여 월말엔 나만의 그라데이션이 돼요. 「공유하기」로 이미지로 저장·공유하세요.","<b>하늘 쌍둥이</b> — 세계 사람들이 같은 날 찍은 하늘 색과 비교해, 가장 비슷한 색의 도시를 알려 드려요.","<b>배경 테마</b> — ⚙ 설정에서 내 사진이나 찍어 둔 하늘을 앱 배경으로 쓸 수 있어요.","<b>개인정보</b> — 사진은 기기에만 남고, 서버엔 색 세 개·시간대·시각만 이름 없이 갑니다."]},
+en:{name:"Sky Diary",tag:"One sky a day",notYet:"Today's sky, not yet",hint:"Point up, take one — the day's colors fill your calendar.<br>Missed days are just clear sky. No goals, no guilt.",catch:"📷 Catch",album:"🖼 Album",pal:"This month, your skies — {n}/{d}",palHint:"Each catch adds a stripe — by month-end, your own gradient.",full:"A whole month of skies. This band is your {m}.",world:"🌍 Today, under the same sky — {n} places",twin:"Your sky twin today lives in {c} — almost the same colors, {h}h apart.",twinNone:"Catch a sky to find your sky twin somewhere on Earth.",share:"🌍 Share my month of skies",foot:"Photos never leave your device — only three colors travel.<br>Same day, same sky, different places.",filled:"Filled {date} with its sky.",saved:"Three shades of your day, saved — and sent to the world strip (colors only).",dawn:"A dawn catcher, rare breed",morning:"Morning sky, caught",noon:"Midday sky, caught",sunset:"You caught the sunset",night:"Night sky, caught",set:"Settings",lang:"Language",theme:"Background theme",help:"How it works",tNone:"Default (night sky)",tPhoto:"My photo",tLast:"My latest sky",tShuffle:"Shuffle this month's skies",dim:"Dim background",close:"Close",pickPhoto:"Choose a photo",getPlay:"▶ Get it on Google Play",shareTxt:"One sky a day",
+helpBody:["<b>📷 Catch</b> — Point up and shoot. Three colors (top, middle, horizon) are pulled from the photo to fill today's square.","<b>🖼 Album</b> — Add photos you already took. Photos from this month land on the day they were taken.","<b>Fill a past day</b> — Tap an empty past day (marked +) on the calendar to add that day's photo.","<b>Monthly band</b> — Each catch adds a stripe; by month-end it's your own gradient. Use Share to save it as an image.","<b>Sky twin</b> — We compare your colors with skies caught around the world today and show the city with the closest match.","<b>Background theme</b> — In ⚙ Settings, use your own photo or one of your skies as the app background.","<b>Privacy</b> — Photos stay on your device. Only three colors, your timezone and the hour are sent, anonymously."]},
+"zh-CN":{name:"天空日记",tag:"每天一片天空",notYet:"今天的天空还没拍",hint:"抬头拍一张——当天的颜色会填满你的日历。<br>漏掉的日子就当是晴天。没有目标，没有负担。",catch:"📷 拍摄",album:"🖼 相册",pal:"本月我的天空 — {n}/{d}天",palHint:"每拍一张多一条色带——月底就是你专属的渐变。",full:"一整个月的天空都收齐了。这条色带就是你的{m}。",world:"🌍 今天，同一片天空下 — {n}个地方",twin:"今天你的天空双胞胎在{c}——颜色几乎一样，相差{h}小时。",twinNone:"拍一张天空，帮你找到地球某处的天空双胞胎。",share:"🌍 分享本月天空",foot:"照片不会离开你的设备——只有三种颜色在旅行。<br>同一天，同一片天空，不同的地方。",filled:"已用{date}的天空填上。",saved:"已保存今天的三种颜色，并发送到世界色带（仅颜色）。",dawn:"难得的黎明捕手",morning:"早晨的天空，收下了",noon:"正午的天空，收下了",sunset:"你抓住了晚霞",night:"夜空，收下了",set:"设置",lang:"语言",theme:"背景主题",help:"使用说明",tNone:"默认（夜空）",tPhoto:"我的照片",tLast:"最近拍的天空",tShuffle:"本月天空轮播",dim:"背景变暗",close:"关闭",pickPhoto:"选择照片",getPlay:"▶ 在 Google Play 下载",shareTxt:"每天一片天空",
+helpBody:["<b>📷 拍摄</b> — 对着天空拍一张，会从照片中提取三种颜色（上方、中间、地平线）填进今天的格子。","<b>🖼 相册</b> — 也可以上传已经拍好的照片。本月拍的照片会放进拍摄当天的格子。","<b>补过去的日子</b> — 点日历上空着的过去日期（带 + 号），选那天的照片放进去。","<b>本月色带</b> — 每张照片增加一条色带，月底就是你的专属渐变。用「分享」保存成图片。","<b>天空双胞胎</b> — 与全世界今天拍下的天空颜色比较，告诉你颜色最接近的城市。","<b>背景主题</b> — 在 ⚙ 设置里，可以用自己的照片或拍过的天空做应用背景。","<b>隐私</b> — 照片只留在设备上，服务器只匿名收到三种颜色、时区和时刻。"]},
+"zh-TW":{name:"天空日記",tag:"每天一片天空",notYet:"今天的天空還沒拍",hint:"抬頭拍一張——當天的顏色會填滿你的日曆。<br>漏掉的日子就當是晴天。沒有目標，沒有負擔。",catch:"📷 拍攝",album:"🖼 相簿",pal:"本月我的天空 — {n}/{d}天",palHint:"每拍一張多一條色帶——月底就是你專屬的漸層。",full:"一整個月的天空都收齊了。這條色帶就是你的{m}。",world:"🌍 今天，同一片天空下 — {n}個地方",twin:"今天你的天空雙胞胎在{c}——顏色幾乎一樣，相差{h}小時。",twinNone:"拍一張天空，幫你找到地球某處的天空雙胞胎。",share:"🌍 分享本月天空",foot:"照片不會離開你的裝置——只有三種顏色在旅行。<br>同一天，同一片天空，不同的地方。",filled:"已用{date}的天空填上。",saved:"已儲存今天的三種顏色，並傳送到世界色帶（僅顏色）。",dawn:"難得的黎明捕手",morning:"早晨的天空，收下了",noon:"正午的天空，收下了",sunset:"你抓住了晚霞",night:"夜空，收下了",set:"設定",lang:"語言",theme:"背景主題",help:"使用說明",tNone:"預設（夜空）",tPhoto:"我的照片",tLast:"最近拍的天空",tShuffle:"本月天空輪播",dim:"背景變暗",close:"關閉",pickPhoto:"選擇照片",getPlay:"▶ 在 Google Play 下載",shareTxt:"每天一片天空",
+helpBody:["<b>📷 拍攝</b> — 對著天空拍一張，會從照片中取出三種顏色（上方、中間、地平線）填進今天的格子。","<b>🖼 相簿</b> — 也可以上傳已經拍好的照片。本月拍的照片會放進拍攝當天的格子。","<b>補過去的日子</b> — 點日曆上空著的過去日期（有 + 號），選那天的照片放進去。","<b>本月色帶</b> — 每張照片增加一條色帶，月底就是你的專屬漸層。用「分享」存成圖片。","<b>天空雙胞胎</b> — 與全世界今天拍下的天空顏色比較，告訴你顏色最接近的城市。","<b>背景主題</b> — 在 ⚙ 設定裡，可以用自己的照片或拍過的天空當作背景。","<b>隱私</b> — 照片只留在裝置上，伺服器只匿名收到三種顏色、時區和時刻。"]},
+ja:{name:"空日記",tag:"一日一枚、今日の空",notYet:"今日の空はまだです",hint:"空に向けて一枚——その日の色がカレンダーを埋めていきます。<br>撮れなかった日はただの晴れ。目標も罪悪感もなし。",catch:"📷 撮る",album:"🖼 アルバム",pal:"今月のわたしの空 — {n}/{d}日",palHint:"一枚ごとに一本の帯——月末にはあなただけのグラデーションに。",full:"ひと月分の空がそろいました。この帯があなたの{m}です。",world:"🌍 今日、同じ空の下 — {n}か所",twin:"今日のあなたの空の双子は{c}に——ほぼ同じ色、時差{h}時間。",twinNone:"空を一枚撮ると、地球のどこかにいる空の双子を探します。",share:"🌍 今月の空をシェア",foot:"写真は端末の外に出ません——旅するのは3つの色だけ。<br>同じ日、同じ空、違う場所。",filled:"{date}の空で埋めました。",saved:"今日の3色を保存し、世界の空の帯にも送りました（色のみ）。",dawn:"夜明けを捕まえる珍しい人",morning:"朝の空、いただきました",noon:"昼の空、いただきました",sunset:"夕焼けを捕まえました",night:"夜空、いただきました",set:"設定",lang:"言語",theme:"背景テーマ",help:"使い方",tNone:"標準（夜空）",tPhoto:"自分の写真",tLast:"最近撮った空",tShuffle:"今月の空をシャッフル",dim:"背景を暗く",close:"閉じる",pickPhoto:"写真を選ぶ",getPlay:"▶ Google Play で入手",shareTxt:"一日一枚、今日の空",
+helpBody:["<b>📷 撮る</b> — 空に向けて撮ると、写真から3色（上・中・地平線）を取り出して今日のマスを埋めます。","<b>🖼 アルバム</b> — 撮りためた写真も追加できます。今月の写真は撮影日のマスに入ります。","<b>過去の日を埋める</b> — カレンダーの空いている過去の日（＋印）をタップすると、その日の写真を選べます。","<b>今月の帯</b> — 一枚ごとに帯が増え、月末には自分だけのグラデーションに。「シェア」で画像として保存できます。","<b>空の双子</b> — 今日世界中で撮られた空の色と比べ、いちばん近い色の都市を教えます。","<b>背景テーマ</b> — ⚙ 設定で、自分の写真や撮った空をアプリの背景にできます。","<b>プライバシー</b> — 写真は端末に残るだけ。サーバーには3色・タイムゾーン・時刻だけが匿名で送られます。"]},
+es:{name:"Diario del cielo",tag:"Un cielo al día",notYet:"Aún no hay cielo de hoy",hint:"Mira arriba y haz una foto: los colores del día llenan tu calendario.<br>Los días sin foto son cielo despejado. Sin metas, sin culpa.",catch:"📷 Capturar",album:"🖼 Álbum",pal:"Tus cielos de este mes — {n}/{d}",palHint:"Cada foto añade una franja: a fin de mes, tu propio degradado.",full:"Un mes entero de cielos. Esta banda es tu {m}.",world:"🌍 Hoy, bajo el mismo cielo — {n} lugares",twin:"Tu gemelo de cielo hoy está en {c}: casi los mismos colores, {h} h de diferencia.",twinNone:"Captura un cielo para encontrar a tu gemelo de cielo en algún lugar del mundo.",share:"🌍 Compartir mis cielos del mes",foot:"Las fotos nunca salen de tu dispositivo: solo viajan tres colores.<br>Mismo día, mismo cielo, distintos lugares.",filled:"{date} rellenado con su cielo.",saved:"Tres tonos de tu día guardados y enviados a la franja mundial (solo colores).",dawn:"Cazador del amanecer, especie rara",morning:"Cielo de la mañana, capturado",noon:"Cielo del mediodía, capturado",sunset:"Atrapaste el atardecer",night:"Cielo nocturno, capturado",set:"Ajustes",lang:"Idioma",theme:"Tema de fondo",help:"Cómo funciona",tNone:"Predeterminado (cielo nocturno)",tPhoto:"Mi foto",tLast:"Mi último cielo",tShuffle:"Mezclar cielos del mes",dim:"Oscurecer fondo",close:"Cerrar",pickPhoto:"Elegir foto",getPlay:"▶ Disponible en Google Play",shareTxt:"Un cielo al día",
+helpBody:["<b>📷 Capturar</b> — Apunta al cielo y dispara. Se extraen tres colores (arriba, medio, horizonte) para llenar el día de hoy.","<b>🖼 Álbum</b> — Añade fotos que ya tomaste. Las de este mes van al día en que se hicieron.","<b>Rellenar un día pasado</b> — Toca un día pasado vacío (con +) para añadir la foto de ese día.","<b>Banda del mes</b> — Cada foto suma una franja; a fin de mes es tu propio degradado. Usa Compartir para guardarla como imagen.","<b>Gemelo de cielo</b> — Comparamos tus colores con los cielos capturados hoy en el mundo y te mostramos la ciudad más parecida.","<b>Tema de fondo</b> — En ⚙ Ajustes, usa tu propia foto o uno de tus cielos como fondo.","<b>Privacidad</b> — Las fotos se quedan en tu dispositivo. Solo se envían, de forma anónima, tres colores, tu zona horaria y la hora."]},
+fr:{name:"Journal du ciel",tag:"Un ciel par jour",notYet:"Pas encore de ciel aujourd'hui",hint:"Levez les yeux, une photo : les couleurs du jour remplissent votre calendrier.<br>Les jours manqués sont juste un ciel clair. Pas d'objectif, pas de culpabilité.",catch:"📷 Capturer",album:"🖼 Album",pal:"Vos ciels ce mois-ci — {n}/{d}",palHint:"Chaque photo ajoute une bande : en fin de mois, votre propre dégradé.",full:"Un mois entier de ciels. Cette bande, c'est votre {m}.",world:"🌍 Aujourd'hui, sous le même ciel — {n} lieux",twin:"Votre jumeau de ciel vit aujourd'hui à {c} : presque les mêmes couleurs, {h} h d'écart.",twinNone:"Capturez un ciel pour trouver votre jumeau de ciel ailleurs sur Terre.",share:"🌍 Partager mon mois de ciels",foot:"Les photos ne quittent jamais votre appareil : seules trois couleurs voyagent.<br>Même jour, même ciel, ailleurs.",filled:"{date} rempli avec son ciel.",saved:"Trois teintes de votre journée enregistrées et envoyées à la bande mondiale (couleurs seulement).",dawn:"Chasseur d'aube, espèce rare",morning:"Ciel du matin, capturé",noon:"Ciel de midi, capturé",sunset:"Vous avez attrapé le coucher de soleil",night:"Ciel de nuit, capturé",set:"Réglages",lang:"Langue",theme:"Thème d'arrière-plan",help:"Mode d'emploi",tNone:"Par défaut (ciel de nuit)",tPhoto:"Ma photo",tLast:"Mon dernier ciel",tShuffle:"Mélanger les ciels du mois",dim:"Assombrir le fond",close:"Fermer",pickPhoto:"Choisir une photo",getPlay:"▶ Disponible sur Google Play",shareTxt:"Un ciel par jour",
+helpBody:["<b>📷 Capturer</b> — Visez le ciel et prenez une photo. Trois couleurs (haut, milieu, horizon) en sont extraites pour remplir la case du jour.","<b>🖼 Album</b> — Ajoutez des photos déjà prises. Celles de ce mois vont au jour où elles ont été prises.","<b>Remplir un jour passé</b> — Touchez un jour passé vide (marqué +) pour y ajouter la photo de ce jour.","<b>Bande du mois</b> — Chaque photo ajoute une bande ; en fin de mois, c'est votre dégradé. « Partager » l'enregistre en image.","<b>Jumeau de ciel</b> — Nous comparons vos couleurs aux ciels capturés aujourd'hui dans le monde et montrons la ville la plus proche.","<b>Thème</b> — Dans ⚙ Réglages, utilisez votre photo ou un de vos ciels comme fond.","<b>Confidentialité</b> — Les photos restent sur l'appareil. Seuls trois couleurs, le fuseau horaire et l'heure sont envoyés, anonymement."]},
+de:{name:"Himmelstagebuch",tag:"Ein Himmel pro Tag",notYet:"Heute noch kein Himmel",hint:"Nach oben zielen, ein Foto – die Farben des Tages füllen deinen Kalender.<br>Verpasste Tage sind einfach klarer Himmel. Keine Ziele, kein schlechtes Gewissen.",catch:"📷 Einfangen",album:"🖼 Album",pal:"Deine Himmel diesen Monat — {n}/{d}",palHint:"Jedes Foto fügt einen Streifen hinzu – am Monatsende dein eigener Farbverlauf.",full:"Ein ganzer Monat Himmel. Dieses Band ist dein {m}.",world:"🌍 Heute unter demselben Himmel — {n} Orte",twin:"Dein Himmelszwilling lebt heute in {c} – fast dieselben Farben, {h} Std. Unterschied.",twinNone:"Fang einen Himmel ein, um deinen Himmelszwilling irgendwo auf der Welt zu finden.",share:"🌍 Meinen Himmelsmonat teilen",foot:"Fotos verlassen nie dein Gerät – nur drei Farben reisen.<br>Gleicher Tag, gleicher Himmel, andere Orte.",filled:"{date} mit seinem Himmel gefüllt.",saved:"Drei Farbtöne deines Tages gespeichert und ans Weltband gesendet (nur Farben).",dawn:"Morgendämmerungsjäger, seltene Art",morning:"Morgenhimmel eingefangen",noon:"Mittagshimmel eingefangen",sunset:"Du hast den Sonnenuntergang erwischt",night:"Nachthimmel eingefangen",set:"Einstellungen",lang:"Sprache",theme:"Hintergrund",help:"So funktioniert's",tNone:"Standard (Nachthimmel)",tPhoto:"Mein Foto",tLast:"Mein letzter Himmel",tShuffle:"Himmel des Monats mischen",dim:"Hintergrund abdunkeln",close:"Schließen",pickPhoto:"Foto wählen",getPlay:"▶ Jetzt bei Google Play",shareTxt:"Ein Himmel pro Tag",
+helpBody:["<b>📷 Einfangen</b> — Richte die Kamera auf den Himmel. Drei Farben (oben, Mitte, Horizont) füllen das heutige Feld.","<b>🖼 Album</b> — Füge bereits gemachte Fotos hinzu. Fotos aus diesem Monat landen am Aufnahmetag.","<b>Vergangenen Tag füllen</b> — Tippe auf einen leeren vergangenen Tag (mit +), um das Foto dieses Tages einzufügen.","<b>Monatsband</b> — Jedes Foto ergibt einen Streifen; am Monatsende dein Farbverlauf. Mit „Teilen“ als Bild speichern.","<b>Himmelszwilling</b> — Wir vergleichen deine Farben mit heute weltweit eingefangenen Himmeln und zeigen die ähnlichste Stadt.","<b>Hintergrund</b> — In ⚙ Einstellungen dein eigenes Foto oder einen deiner Himmel als Hintergrund verwenden.","<b>Datenschutz</b> — Fotos bleiben auf dem Gerät. Nur drei Farben, Zeitzone und Uhrzeit werden anonym gesendet."]},
+pt:{name:"Diário do céu",tag:"Um céu por dia",notYet:"Ainda sem o céu de hoje",hint:"Olhe para cima e tire uma foto — as cores do dia preenchem seu calendário.<br>Dias sem foto são só céu limpo. Sem metas, sem culpa.",catch:"📷 Capturar",album:"🖼 Álbum",pal:"Seus céus deste mês — {n}/{d}",palHint:"Cada foto adiciona uma faixa — no fim do mês, seu próprio degradê.",full:"Um mês inteiro de céus. Esta faixa é o seu {m}.",world:"🌍 Hoje, sob o mesmo céu — {n} lugares",twin:"Seu gêmeo de céu hoje está em {c} — quase as mesmas cores, {h} h de diferença.",twinNone:"Capture um céu para encontrar seu gêmeo de céu em algum lugar da Terra.",share:"🌍 Compartilhar meu mês de céus",foot:"As fotos nunca saem do seu aparelho — só três cores viajam.<br>Mesmo dia, mesmo céu, lugares diferentes.",filled:"{date} preenchido com o seu céu.",saved:"Três tons do seu dia salvos e enviados para a faixa mundial (só cores).",dawn:"Caçador do amanhecer, espécie rara",morning:"Céu da manhã, capturado",noon:"Céu do meio-dia, capturado",sunset:"Você pegou o pôr do sol",night:"Céu noturno, capturado",set:"Ajustes",lang:"Idioma",theme:"Tema de fundo",help:"Como funciona",tNone:"Padrão (céu noturno)",tPhoto:"Minha foto",tLast:"Meu último céu",tShuffle:"Misturar céus do mês",dim:"Escurecer fundo",close:"Fechar",pickPhoto:"Escolher foto",getPlay:"▶ Disponível no Google Play",shareTxt:"Um céu por dia",
+helpBody:["<b>📷 Capturar</b> — Aponte para o céu e fotografe. Três cores (topo, meio, horizonte) preenchem o quadro de hoje.","<b>🖼 Álbum</b> — Adicione fotos já tiradas. As deste mês vão para o dia em que foram tiradas.","<b>Preencher um dia passado</b> — Toque num dia passado vazio (com +) para adicionar a foto daquele dia.","<b>Faixa do mês</b> — Cada foto soma uma faixa; no fim do mês é seu degradê. Use Compartilhar para salvar como imagem.","<b>Gêmeo de céu</b> — Comparamos suas cores com os céus capturados hoje no mundo e mostramos a cidade mais parecida.","<b>Tema de fundo</b> — Em ⚙ Ajustes, use sua própria foto ou um dos seus céus como fundo.","<b>Privacidade</b> — As fotos ficam no aparelho. Só três cores, fuso horário e hora são enviados, anonimamente."]},
+vi:{name:"Nhật ký bầu trời",tag:"Mỗi ngày một bầu trời",notYet:"Chưa có bầu trời hôm nay",hint:"Ngước lên, chụp một tấm — màu của ngày sẽ lấp đầy lịch của bạn.<br>Ngày bỏ lỡ chỉ là trời quang. Không mục tiêu, không áy náy.",catch:"📷 Chụp",album:"🖼 Thư viện",pal:"Bầu trời tháng này — {n}/{d}",palHint:"Mỗi tấm thêm một dải màu — cuối tháng thành dải chuyển màu của riêng bạn.",full:"Đủ cả tháng bầu trời. Dải màu này là {m} của bạn.",world:"🌍 Hôm nay, dưới cùng bầu trời — {n} nơi",twin:"Song sinh bầu trời của bạn hôm nay ở {c} — màu gần như giống hệt, lệch {h} giờ.",twinNone:"Chụp một bầu trời để tìm song sinh bầu trời ở đâu đó trên Trái Đất.",share:"🌍 Chia sẻ bầu trời tháng này",foot:"Ảnh không bao giờ rời khỏi máy — chỉ ba màu được gửi đi.<br>Cùng ngày, cùng bầu trời, khác nơi.",filled:"Đã điền {date} bằng bầu trời của ngày đó.",saved:"Đã lưu ba sắc màu hôm nay và gửi lên dải màu thế giới (chỉ màu).",dawn:"Người săn bình minh hiếm có",morning:"Bầu trời buổi sáng, đã lưu",noon:"Bầu trời giữa trưa, đã lưu",sunset:"Bạn đã bắt được hoàng hôn",night:"Bầu trời đêm, đã lưu",set:"Cài đặt",lang:"Ngôn ngữ",theme:"Chủ đề nền",help:"Hướng dẫn",tNone:"Mặc định (trời đêm)",tPhoto:"Ảnh của tôi",tLast:"Bầu trời mới nhất",tShuffle:"Trộn bầu trời tháng này",dim:"Làm tối nền",close:"Đóng",pickPhoto:"Chọn ảnh",getPlay:"▶ Tải trên Google Play",shareTxt:"Mỗi ngày một bầu trời",
+helpBody:["<b>📷 Chụp</b> — Hướng lên trời và chụp. Ba màu (trên, giữa, đường chân trời) sẽ lấp ô hôm nay.","<b>🖼 Thư viện</b> — Thêm ảnh đã chụp sẵn. Ảnh của tháng này sẽ vào đúng ngày chụp.","<b>Điền ngày đã qua</b> — Chạm vào ngày đã qua còn trống (dấu +) để thêm ảnh ngày đó.","<b>Dải màu tháng</b> — Mỗi ảnh thêm một dải; cuối tháng thành dải chuyển màu của bạn. Dùng Chia sẻ để lưu thành ảnh.","<b>Song sinh bầu trời</b> — So màu của bạn với bầu trời cả thế giới chụp hôm nay và cho biết thành phố giống nhất.","<b>Chủ đề nền</b> — Trong ⚙ Cài đặt, dùng ảnh của bạn hoặc bầu trời đã chụp làm nền.","<b>Quyền riêng tư</b> — Ảnh chỉ ở trên máy. Chỉ ba màu, múi giờ và giờ được gửi ẩn danh."]},
+th:{name:"บันทึกท้องฟ้า",tag:"วันละหนึ่งท้องฟ้า",notYet:"ยังไม่มีท้องฟ้าของวันนี้",hint:"เงยหน้าถ่ายสักภาพ — สีของวันจะเติมปฏิทินของคุณ<br>วันที่พลาดไปก็แค่ฟ้าใส ไม่มีเป้าหมาย ไม่ต้องรู้สึกผิด",catch:"📷 ถ่าย",album:"🖼 อัลบั้ม",pal:"ท้องฟ้าเดือนนี้ — {n}/{d} วัน",palHint:"ถ่ายหนึ่งภาพเพิ่มหนึ่งแถบ — สิ้นเดือนจะเป็นไล่สีของคุณเอง",full:"ครบท้องฟ้าทั้งเดือนแล้ว แถบนี้คือ{m}ของคุณ",world:"🌍 วันนี้ ใต้ท้องฟ้าเดียวกัน — {n} แห่ง",twin:"แฝดท้องฟ้าของคุณวันนี้อยู่ที่ {c} — สีแทบเหมือนกัน ต่างกัน {h} ชั่วโมง",twinNone:"ถ่ายท้องฟ้าสักภาพ เพื่อหาแฝดท้องฟ้าที่ไหนสักแห่งบนโลก",share:"🌍 แชร์ท้องฟ้าเดือนนี้",foot:"รูปไม่ออกจากเครื่องของคุณ — มีแค่สามสีที่เดินทาง<br>วันเดียวกัน ฟ้าเดียวกัน ต่างที่กัน",filled:"เติม {date} ด้วยท้องฟ้าของวันนั้นแล้ว",saved:"บันทึกสามเฉดของวันนี้และส่งไปยังแถบสีโลกแล้ว (เฉพาะสี)",dawn:"นักล่ารุ่งอรุณที่หาได้ยาก",morning:"เก็บท้องฟ้ายามเช้าแล้ว",noon:"เก็บท้องฟ้ายามเที่ยงแล้ว",sunset:"คุณจับแสงอาทิตย์ตกได้",night:"เก็บท้องฟ้ายามค่ำแล้ว",set:"ตั้งค่า",lang:"ภาษา",theme:"ธีมพื้นหลัง",help:"วิธีใช้",tNone:"ค่าเริ่มต้น (ฟ้ากลางคืน)",tPhoto:"รูปของฉัน",tLast:"ท้องฟ้าล่าสุด",tShuffle:"สุ่มท้องฟ้าเดือนนี้",dim:"ทำพื้นหลังให้มืด",close:"ปิด",pickPhoto:"เลือกรูป",getPlay:"▶ ดาวน์โหลดบน Google Play",shareTxt:"วันละหนึ่งท้องฟ้า",
+helpBody:["<b>📷 ถ่าย</b> — หันไปที่ท้องฟ้าแล้วถ่าย ระบบจะดึงสามสี (บน กลาง ขอบฟ้า) มาเติมช่องของวันนี้","<b>🖼 อัลบั้ม</b> — เพิ่มรูปที่ถ่ายไว้แล้วได้ รูปของเดือนนี้จะไปอยู่ในวันที่ถ่าย","<b>เติมวันที่ผ่านมา</b> — แตะวันที่ผ่านมาที่ยังว่าง (มีเครื่องหมาย +) เพื่อเพิ่มรูปของวันนั้น","<b>แถบสีประจำเดือน</b> — แต่ละรูปเพิ่มหนึ่งแถบ สิ้นเดือนเป็นไล่สีของคุณ กด แชร์ เพื่อบันทึกเป็นภาพ","<b>แฝดท้องฟ้า</b> — เทียบสีของคุณกับท้องฟ้าที่คนทั่วโลกถ่ายวันนี้ แล้วบอกเมืองที่สีใกล้ที่สุด","<b>ธีมพื้นหลัง</b> — ใน ⚙ ตั้งค่า ใช้รูปของคุณหรือท้องฟ้าที่ถ่ายไว้เป็นพื้นหลังได้","<b>ความเป็นส่วนตัว</b> — รูปอยู่ในเครื่องเท่านั้น ส่งแค่สามสี เขตเวลา และชั่วโมงแบบไม่ระบุตัวตน"]},
+id:{name:"Buku Harian Langit",tag:"Satu langit sehari",notYet:"Belum ada langit hari ini",hint:"Arahkan ke atas, ambil satu foto — warna hari itu mengisi kalendermu.<br>Hari yang terlewat hanyalah langit cerah. Tanpa target, tanpa rasa bersalah.",catch:"📷 Tangkap",album:"🖼 Album",pal:"Langitmu bulan ini — {n}/{d}",palHint:"Setiap foto menambah satu garis — di akhir bulan jadi gradasimu sendiri.",full:"Sebulan penuh langit. Pita ini adalah {m}-mu.",world:"🌍 Hari ini, di bawah langit yang sama — {n} tempat",twin:"Kembaran langitmu hari ini ada di {c} — warnanya hampir sama, selisih {h} jam.",twinNone:"Tangkap langit untuk menemukan kembaran langitmu di suatu tempat di Bumi.",share:"🌍 Bagikan langit bulan ini",foot:"Foto tidak pernah keluar dari perangkatmu — hanya tiga warna yang bepergian.<br>Hari yang sama, langit yang sama, tempat berbeda.",filled:"{date} diisi dengan langitnya.",saved:"Tiga warna harimu tersimpan dan dikirim ke pita dunia (hanya warna).",dawn:"Pemburu fajar, langka",morning:"Langit pagi, tertangkap",noon:"Langit siang, tertangkap",sunset:"Kamu menangkap senja",night:"Langit malam, tertangkap",set:"Pengaturan",lang:"Bahasa",theme:"Tema latar",help:"Cara pakai",tNone:"Bawaan (langit malam)",tPhoto:"Foto saya",tLast:"Langit terbaru saya",tShuffle:"Acak langit bulan ini",dim:"Gelapkan latar",close:"Tutup",pickPhoto:"Pilih foto",getPlay:"▶ Dapatkan di Google Play",shareTxt:"Satu langit sehari",
+helpBody:["<b>📷 Tangkap</b> — Arahkan ke langit dan potret. Tiga warna (atas, tengah, cakrawala) mengisi kotak hari ini.","<b>🖼 Album</b> — Tambahkan foto yang sudah ada. Foto bulan ini masuk ke tanggal pengambilannya.","<b>Isi hari yang lalu</b> — Ketuk hari lalu yang kosong (bertanda +) untuk menambah foto hari itu.","<b>Pita bulanan</b> — Tiap foto menambah satu garis; di akhir bulan jadi gradasimu. Gunakan Bagikan untuk menyimpan sebagai gambar.","<b>Kembaran langit</b> — Warnamu dibandingkan dengan langit yang ditangkap hari ini di seluruh dunia, lalu ditunjukkan kota yang paling mirip.","<b>Tema latar</b> — Di ⚙ Pengaturan, pakai fotomu sendiri atau salah satu langitmu sebagai latar.","<b>Privasi</b> — Foto tetap di perangkat. Hanya tiga warna, zona waktu, dan jam yang dikirim secara anonim."]}
+};
+const LANGS=[["ko","한국어"],["en","English"],["zh-CN","简体中文"],["zh-TW","繁體中文"],["ja","日本語"],["es","Español"],["fr","Français"],["de","Deutsch"],["pt","Português"],["vi","Tiếng Việt"],["th","ไทย"],["id","Bahasa Indonesia"]];
+/* ── 언어 ── */
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem(k,v);return true}catch(e){return false}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+function pickLang(){const s=LS.get('skd_lang','');if(s&&I18N[s])return s;
+ for(const l of (navigator.languages||[navigator.language||'en'])){const L=String(l);
+  if(/^zh/i.test(L))return /TW|HK|MO|Hant/i.test(L)?'zh-TW':'zh-CN';
+  const b=L.slice(0,2).toLowerCase();if(I18N[b])return b;}
+ return 'en';}
+let LANG=pickLang(),T=I18N[LANG];
+const fmt=(s,o)=>s.replace(/\{(\w+)\}/g,(_,k)=>o[k]);
+const $=id=>document.getElementById(id);
+
+/* ── 날짜(기기 시간대 기준) ── */
+const now=new Date(),Y=now.getFullYear(),M=now.getMonth(),D=now.getDate();
+const mkey=`${Y}-${String(M+1).padStart(2,'0')}`;
+const store=()=>{try{return JSON.parse(LS.get('skd_'+mkey,'{}'))}catch(e){return{}}};
+const save=o=>LS.set('skd_'+mkey,JSON.stringify(o));
+const monthName=()=>new Intl.DateTimeFormat(LANG,{month:'long'}).format(new Date(Y,M,1));
+const dayName=d=>new Intl.DateTimeFormat(LANG,{month:'short',day:'numeric'}).format(new Date(Y,M,d));
+
+function applyText(){
+ document.documentElement.lang=LANG;T=I18N[LANG];
+ $('appName').textContent=T.name;document.title=T.name+' · '+T.tag;
+ $('mon').textContent=new Intl.DateTimeFormat(LANG,{year:'numeric',month:'short'}).format(new Date(Y,M,1));
+ $('lbCatch').textContent=T.catch;$('lbAlbum').textContent=T.album;$('shareBtn').textContent=T.share;$('foot').innerHTML=T.foot;
+ $('playBadge').textContent=T.getPlay;
+ const o=store();if(!o[D]){$('tt').textContent=T.notYet;$('ts').innerHTML=T.hint;}
+ else{const h=o[D].h==null?12:o[D].h;$('tt').textContent=h<7?T.dawn:h<11?T.morning:h<17?T.noon:h<20?T.sunset:T.night;$('ts').textContent=T.saved;}
+ $('helpT').textContent=T.help;$('setT').textContent=T.set;$('langT').textContent=T.lang;$('themeT').textContent=T.theme;$('dimT').textContent=T.dim;
+ document.querySelectorAll('.cl').forEach(b=>b.textContent=T.close);
+ $('helpL').innerHTML=T.helpBody.map(x=>'<li>'+x+'</li>').join('');
+ $('langL').innerHTML=LANGS.map(([k,n])=>'<button class="opt'+(k===LANG?' on':'')+'" data-l="'+k+'">'+n+'</button>').join('');
+ $('langL').querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{LANG=b.dataset.l;LS.set('skd_lang',LANG);applyText();render();loadWorld(lastMine);});
+ paintThemeOpts();render();
+}
+
+/* ── 색·썸네일 ── */
+function domColors(img){const c=document.createElement('canvas'),x=c.getContext('2d');c.width=60;c.height=60;x.drawImage(img,0,0,60,60);
+ return [[0,12],[14,26],[30,42]].map(([a,b])=>{const d=x.getImageData(0,a,60,b-a).data;let r=0,g=0,bl=0,n=0;
+  for(let i=0;i<d.length;i+=4){r+=d[i];g+=d[i+1];bl+=d[i+2];n++}
+  return '#'+[r,g,bl].map(v=>Math.round(v/n).toString(16).padStart(2,'0')).join('')});}
+function shrink(img,max,q){const s=Math.min(1,max/Math.max(img.width,img.height)),c=document.createElement('canvas');
+ c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c.toDataURL('image/jpeg',q);}
+function thumb(img){const c=document.createElement('canvas'),x=c.getContext('2d'),s=Math.min(img.width,img.height);
+ c.width=140;c.height=140;x.drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,140,140);return c.toDataURL('image/jpeg',.62)}
+
+let target=null,lastMine=null;
+function takeFile(f,fromAlbum){
+ if(!f)return;let d=D;
+ if(target){d=target;target=null}
+ else if(fromAlbum&&f.lastModified){const t=new Date(f.lastModified);if(t.getFullYear()===Y&&t.getMonth()===M&&t.getDate()<=D)d=t.getDate()}
+ const img=new Image();
+ img.onload=()=>{
+  const cols=domColors(img),th=thumb(img);const o=store();o[d]={c:cols,t:th,h:now.getHours()};save(o);
+  LS.set('skd_last',shrink(img,900,.72));LS.set('skd_lastc',cols[0]);
+  render();applyTheme();
+  if(d!==D){$('ts').textContent=fmt(T.filled,{date:dayName(d)});return}
+  const h=new Date().getHours();
+  $('tt').textContent=h<7?T.dawn:h<11?T.morning:h<17?T.noon:h<20?T.sunset:T.night;
+  $('ts').textContent=T.saved;shareSky(cols);
+ };img.src=URL.createObjectURL(f);}
+$('pick').onchange=e=>{takeFile(e.target.files[0],false);e.target.value=''};
+$('pickA').onchange=e=>{takeFile(e.target.files[0],true);e.target.value=''};
+
+function render(){
+ const o=store();
+ if(o[D]){$('todayPh').innerHTML='<img src="'+o[D].t+'">';$('chips').innerHTML=o[D].c.map(c=>'<i style="background:'+c+'"></i>').join('')}
+ const cal=$('cal');cal.innerHTML='';
+ const base=new Date(2023,0,1);// 일요일
+ for(let i=0;i<7;i++){const s=document.createElement('div');s.className='dow';s.textContent=new Intl.DateTimeFormat(LANG,{weekday:'narrow'}).format(new Date(2023,0,1+i));cal.appendChild(s)}
+ const first=new Date(Y,M,1).getDay(),days=new Date(Y,M+1,0).getDate();
+ for(let i=0;i<first;i++)cal.appendChild(document.createElement('div'));
+ for(let d=1;d<=days;d++){const el=document.createElement('div');el.className='day'+(d===D?' todaycell':'');const rec=o[d];
+  if(rec){el.classList.add('fill');el.innerHTML='<img src="'+rec.t+'"><span>'+d+'</span>';el.style.borderColor=rec.c[0]+'66'}
+  else{el.innerHTML='<span>'+d+'</span>';if(d<D){el.classList.add('pickable');el.onclick=()=>{target=d;$('pickA').click()}}}
+  cal.appendChild(el)}
+ const strip=$('strip');strip.innerHTML='';let cnt=0;
+ for(let d=1;d<=days;d++){const i=document.createElement('i');
+  if(o[d]){i.style.background=`linear-gradient(180deg,${o[d].c[0]},${o[d].c[1]} 60%,${o[d].c[2]})`;cnt++}else i.style.background='#131a29cc';strip.appendChild(i)}
+ $('palT').textContent=fmt(T.pal,{n:cnt,d:days});
+ $('palN').textContent=cnt>=days?fmt(T.full,{m:monthName()}):T.palHint;
+}
+
+/* ── 배경 테마: 내 사진 / 최근 하늘 / 이번 달 하늘 섞기 ── */
+function theme(){try{return JSON.parse(LS.get('skd_theme','{}'))}catch(e){return{}}}
+function setTheme(t){LS.set('skd_theme',JSON.stringify(t));applyTheme();paintThemeOpts();}
+let shufT=null;
+function accentFrom(hex){if(!hex)return;const n=parseInt(hex.slice(1),16),r=n>>16,g=n>>8&255,b=n&255;
+ const k=Math.max(r,g,b)<120?1.9:1.25;document.documentElement.style.setProperty('--acc','rgb('+[r,g,b].map(v=>Math.min(255,Math.round(v*k+30))).join(',')+')');}
+function applyTheme(){const t=theme(),L=$('bgL');clearInterval(shufT);
+ document.documentElement.style.setProperty('--dimbg',((t.dim==null?55:t.dim)/100).toFixed(2));
+ let src=null;
+ if(t.mode==='photo')src=LS.get('skd_bgimg',null);
+ else if(t.mode==='last')src=LS.get('skd_last',null);
+ else if(t.mode==='shuffle'){const o=store(),ks=Object.keys(o);if(ks.length){const go=()=>{const k=ks[Math.floor(Math.random()*ks.length)];L.style.backgroundImage='url('+o[k].t+')';L.style.filter='blur(14px) saturate(1.2)';accentFrom(o[k].c[0]);};go();L.classList.add('on');document.body.classList.add('themed');if(ks.length>1)shufT=setInterval(go,9000);return;}}
+ L.style.filter='';
+ if(src){L.style.backgroundImage='url('+src+')';L.classList.add('on');document.body.classList.add('themed');accentFrom(t.mode==='photo'?t.acc:LS.get('skd_lastc',null));}
+ else{L.classList.remove('on');document.body.classList.remove('themed');document.documentElement.style.removeProperty('--acc');}}
+function paintThemeOpts(){const t=theme(),m=t.mode||'none';
+ const opts=[['none',T.tNone],['photo',T.tPhoto],['last',T.tLast],['shuffle',T.tShuffle]];
+ $('themeL').innerHTML=opts.map(([k,n])=>'<button class="opt'+(k===m?' on':'')+'" data-t="'+k+'">'+(k==='photo'?'🖼 ':k==='last'?'🌤 ':k==='shuffle'?'🔀 ':'🌙 ')+n+'</button>').join('');
+ $('themeL').querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{const k=b.dataset.t;
+  if(k==='photo'){$('pickBg').click();return}
+  if(k==='last'&&!LS.get('skd_last',null)){b.textContent='🌤 '+T.tLast+' — '+T.notYet;return}
+  setTheme(Object.assign(theme(),{mode:k}));});
+ const pv=$('themePrev'),src=m==='photo'?LS.get('skd_bgimg',null):m==='last'?LS.get('skd_last',null):null;
+ pv.style.display=src?'block':'none';if(src)pv.style.backgroundImage='url('+src+')';
+ $('dimR').value=t.dim==null?55:t.dim;}
+$('pickBg').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const img=new Image();
+ img.onload=()=>{const data=shrink(img,1200,.74);if(!LS.set('skd_bgimg',data)){LS.set('skd_bgimg',shrink(img,800,.66));}
+  setTheme(Object.assign(theme(),{mode:'photo',acc:domColors(img)[0]}));};img.src=URL.createObjectURL(f);};
+$('dimR').oninput=e=>setTheme(Object.assign(theme(),{dim:+e.target.value}));
+
+/* ── 시트 ── */
+$('btnHelp').onclick=()=>$('helpS').classList.add('on');
+$('btnSet').onclick=()=>{paintThemeOpts();$('setS').classList.add('on')};
+document.querySelectorAll('.sheet').forEach(s=>s.onclick=e=>{if(e.target===s||e.target.dataset.close)s.classList.remove('on')});
+if(!LS.get('skd_seenhelp',null)){LS.set('skd_seenhelp','1');setTimeout(()=>$('helpS').classList.add('on'),600);}
+
+/* ── 세계 하늘 ── */
+const API='https://linklynk.onrender.com';
+const TZ=(Intl.DateTimeFormat().resolvedOptions().timeZone||'');
+const CITY=t=>(t.split('/').pop()||'somewhere').replace(/_/g,' ');
+async function shareSky(cols){try{await fetch(API+'/api/sky/add',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({c1:cols[0],c2:cols[1],c3:cols[2],tz:TZ,h:new Date().getHours()})})}catch(e){}loadWorld(cols[0]);}
+async function loadWorld(mine){lastMine=mine||lastMine;
+ try{const r=await fetch(API+'/api/sky/today'+(lastMine?('?c='+encodeURIComponent(lastMine)+'&tz='+encodeURIComponent(TZ)):'')).then(x=>x.json());
+  if(!r.ok||!r.world.length)return;$('worldBox').style.display='block';
+  $('worldT').textContent=fmt(T.world,{n:r.world.length});const st=$('worldStrip');st.innerHTML='';
+  r.world.forEach(w=>{const i=document.createElement('i');i.style.background=`linear-gradient(180deg,${w.c1},${w.c2} 60%,${w.c3})`;i.title=CITY(w.tz)+' '+w.h+'h';st.appendChild(i)});
+  $('twinN').textContent=r.twin?fmt(T.twin,{c:CITY(r.twin.tz),h:Math.abs(r.twin.h-new Date().getHours())}):T.twinNone;}catch(e){}}
+
+/* ── 공유 이미지 ── */
+function rr(x,a,b,w,ht,r){x.beginPath();x.moveTo(a+r,b);x.arcTo(a+w,b,a+w,b+ht,r);x.arcTo(a+w,b+ht,a,b+ht,r);x.arcTo(a,b+ht,a,b,r);x.arcTo(a,b,a+w,b,r);x.closePath()}
+$('shareBtn').onclick=async()=>{const o=store(),days=new Date(Y,M+1,0).getDate();
+ const c=document.createElement('canvas');c.width=1080;c.height=1350;const x=c.getContext('2d');
+ x.fillStyle='#0c111c';x.fillRect(0,0,1080,1350);const bw=1080/days;let cnt=0;
+ for(let d=1;d<=days;d++){const r=o[d];if(r){const g=x.createLinearGradient(0,150,0,1050);g.addColorStop(0,r.c[0]);g.addColorStop(.6,r.c[1]);g.addColorStop(1,r.c[2]);x.fillStyle=g;cnt++}else x.fillStyle='#131a29';x.fillRect((d-1)*bw+1,150,bw-2,900)}
+ x.fillStyle='#eceef4';x.font='bold 64px Georgia,"Noto Serif KR",serif';x.textAlign='center';x.fillText(T.name,540,95);
+ x.fillStyle='#8a93a8';x.font='30px Georgia,"Noto Serif KR",serif';
+ x.fillText(new Intl.DateTimeFormat(LANG,{year:'numeric',month:'long'}).format(new Date(Y,M,1))+' · '+fmt(T.pal,{n:cnt,d:days}).split('—').pop().trim(),540,1130);
+ x.fillText(T.shareTxt,540,1180);
+ x.fillStyle='#141b2b';rr(x,320,1225,440,84,42);x.fill();x.strokeStyle='#2a3550';x.lineWidth=2;rr(x,320,1225,440,84,42);x.stroke();
+ x.fillStyle='#7ee2a8';x.font='bold 30px Georgia,serif';x.fillText('▶ Google Play',540,1278);
+ c.toBlob(async b=>{const f=new File([b],'sky-diary-'+mkey+'.png',{type:'image/png'});
+  if(navigator.canShare&&navigator.canShare({files:[f]}))try{await navigator.share({files:[f],title:T.name,text:T.name+' — '+T.shareTxt+'. https://apps.kohganemultishop.org/diary'})}catch(e){}
+  else{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=f.name;a.click()}},'image/png')};
+
+if('serviceWorker'in navigator)navigator.serviceWorker.register('/diary/sw.js').catch(()=>{});
+
+applyText();applyTheme();loadWorld();
+</script></body></html>
