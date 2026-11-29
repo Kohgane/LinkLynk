@@ -62,9 +62,30 @@ input[type=file]{display:none}
 .themes{display:flex;flex-direction:column;gap:6px}
 .thumb{width:100%;height:110px;border-radius:12px;background:#0c111c center/cover;border:1px solid #2a3550;margin-top:8px;display:none}
 input[type=range]{width:100%;accent-color:var(--acc)}
+
+#fbtn{width:auto;padding:0 10px;font-size:13px;font-weight:800;gap:4px}
+#fx{position:fixed;inset:0;z-index:60;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;color:#fff;
+ background:linear-gradient(180deg,var(--f1,#2b4a7a),var(--f2,#5b7fae) 55%,var(--f3,#c9b48f));background-size:100% 300%;animation:fsky 40s ease-in-out infinite alternate;
+ padding:max(20px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+#fx.on{display:flex}
+@keyframes fsky{0%{background-position:0 0}100%{background-position:0 100%}}
+#fx::before{content:"";position:absolute;inset:0;background:rgba(6,10,18,.28);pointer-events:none}
+#fx>*{position:relative}
+#fx .ft{font-size:15px;font-weight:800;letter-spacing:.02em;text-shadow:0 1px 8px #0006}
+#fx .fr{width:min(64vw,250px);aspect-ratio:1;position:relative}
+#fx .fr svg{width:100%;height:100%;transform:rotate(-90deg)}
+#fx .fc{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#fx .fn{font-size:clamp(42px,13vw,58px);font-weight:300;font-variant-numeric:tabular-nums;text-shadow:0 2px 14px #0007}
+#fx .fs{font-size:12.5px;opacity:.85;text-align:center;min-height:18px;padding:0 10px}
+#fx .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;max-width:420px}
+#fx .pill{border:1px solid #ffffff55;background:#0b122066;color:#fff;border-radius:20px;padding:8px 13px;font-family:inherit;font-size:13px;cursor:pointer;backdrop-filter:blur(6px)}
+#fx .pill.on{background:#ffffffe6;color:#14203a;border-color:#fff;font-weight:800}
+#fx .go{background:#fff;color:#14203a;border:0;border-radius:26px;padding:13px 34px;font-family:inherit;font-size:15px;font-weight:900;cursor:pointer}
+#fx .x{position:absolute;top:max(14px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right))}
+#fx .stat{font-size:12px;opacity:.8}
 </style></head><body>
 <div id="bgL"></div><div id="bgD"></div>
-<div class="hd"><h1 id="appName">하늘일기</h1><div class="mon" id="mon"></div><button class="ib" id="btnHelp" aria-label="help">?</button><button class="ib" id="btnSet" aria-label="settings">⚙</button></div>
+<div class="hd"><h1 id="appName">하늘일기</h1><div class="mon" id="mon"></div><button class="ib" id="fbtn">☁</button><button class="ib" id="btnHelp" aria-label="help">?</button><button class="ib" id="btnSet" aria-label="settings">⚙</button></div>
 
 <div class="today">
 <label class="ph" for="pick" id="todayPh">📷</label>
@@ -103,6 +124,16 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 <div class="thumb" id="themePrev"></div>
 <h3 id="dimT"></h3><input type="range" id="dimR" min="0" max="85" step="5">
 </div></div>
+
+<div id="fx"><button class="pill x" id="fX"></button>
+<div class="ft" id="fT"></div>
+<div class="fr"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="none" stroke="#ffffff33" stroke-width="3"/><circle id="fArc" cx="50" cy="50" r="45" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-dasharray="282.7" stroke-dashoffset="0"/></svg>
+<div class="fc"><div class="fn" id="fN">25:00</div><div class="fs" id="fS"></div></div></div>
+<div class="row" id="fMin"></div>
+<div class="row" id="fSnd"></div>
+<button class="go" id="fGo"></button>
+<div class="stat" id="fStat"></div>
+</div>
 <script>
 const I18N={
 ko:{name:"하늘일기",tag:"하루 한 장, 오늘의 하늘",notYet:"아직 오늘 하늘이 없어요",hint:"하늘을 향해 한 장 — 그날의 색이 달력을 채웁니다.<br>빠진 날은 그냥 맑은 날. 목표도, 죄책감도 없어요.",catch:"📷 찍기",album:"🖼 앨범",pal:"이번 달 나의 하늘 — {n}/{d}일",palHint:"한 장마다 줄무늬 하나 — 월말엔 나만의 그라데이션이 됩니다.",full:"한 달의 하늘을 전부 담았어요. 이 띠가 당신의 {m}입니다.",world:"🌍 오늘, 같은 하늘 아래 — {n}곳",twin:"오늘 당신의 하늘 쌍둥이는 {c}에 있어요 — 거의 같은 색, {h}시간 차이.",twinNone:"하늘을 한 장 찍으면 지구 어딘가의 하늘 쌍둥이를 찾아 드려요.",share:"🌍 이번 달 하늘 공유하기",foot:"사진은 기기 밖으로 나가지 않아요 — 색 세 개만 여행합니다.<br>같은 날, 같은 하늘, 다른 곳.",filled:"{date} 하늘로 채웠어요.",saved:"오늘의 세 가지 색을 저장했어요 — 세계 하늘 띠에도 보냈어요(색만).",dawn:"새벽 하늘을 잡는 드문 사람",morning:"아침 하늘, 담았어요",noon:"한낮의 하늘, 담았어요",sunset:"노을을 잡았어요",night:"밤하늘, 담았어요",set:"설정",lang:"언어",theme:"배경 테마",help:"도움말",tNone:"기본(밤하늘)",tPhoto:"내 사진으로",tLast:"최근에 찍은 하늘",tShuffle:"이번 달 내 하늘 섞기",dim:"배경 어둡게",close:"닫기",pickPhoto:"사진 고르기",getPlay:"▶ Google Play에서 받기",shareTxt:"하루 한 장, 오늘의 하늘",
@@ -160,7 +191,7 @@ function applyText(){
  else{const h=o[D].h==null?12:o[D].h;$('tt').textContent=h<7?T.dawn:h<11?T.morning:h<17?T.noon:h<20?T.sunset:T.night;$('ts').textContent=T.saved;}
  $('helpT').textContent=T.help;$('setT').textContent=T.set;$('langT').textContent=T.lang;$('themeT').textContent=T.theme;$('dimT').textContent=T.dim;
  document.querySelectorAll('.cl').forEach(b=>b.textContent=T.close);
- $('helpL').innerHTML=T.helpBody.map(x=>'<li>'+x+'</li>').join('');
+ $('helpL').innerHTML=T.helpBody.concat([(typeof FOC!=='undefined'?(FOC[LANG]||FOC.en).help:'')]).filter(Boolean).map(x=>'<li>'+x+'</li>').join('');if(typeof fPaint==='function')fPaint();
  $('langL').innerHTML=LANGS.map(([k,n])=>'<button class="opt'+(k===LANG?' on':'')+'" data-l="'+k+'">'+n+'</button>').join('');
  $('langL').querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{LANG=b.dataset.l;LS.set('sky_lang',LANG);applyText();render();loadWorld(lastMine);});
  paintThemeOpts();render();
@@ -276,6 +307,68 @@ $('shareBtn').onclick=async()=>{const o=store(),days=new Date(Y,M+1,0).getDate()
  c.toBlob(async b=>{const f=new File([b],'sky-diary-'+mkey+'.png',{type:'image/png'});
   if(navigator.canShare&&navigator.canShare({files:[f]}))try{await navigator.share({files:[f],title:T.name,text:T.name+' — '+T.shareTxt+'. https://play.google.com/store/apps/details?id=app.samesky.twa'})}catch(e){}
   else{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=f.name;a.click()}},'image/png')};
+
+/* ── 하늘멍(집중 타이머 + 소리) ── */
+const FOC={
+ko:{btn:"하늘멍",title:"하늘멍 — 폰 내려놓고 집중",start:"시작",stop:"그만",min:"{m}분",rain:"빗소리",wind:"바람",wave:"파도",mute:"무음",run:"폰은 내려놓고, 소리만 두세요",left:"자리 비움 {n}번",done:"끝! 고개 들어 진짜 하늘 한 장",shot:"📷 지금 하늘 찍기",today:"오늘 {m}분 집중 · {s}일 연속",help:"<b>☁ 하늘멍</b> — 15·25·50분 집중 타이머. 빗소리·바람·파도 소리를 깔고, 다른 앱으로 나가면 「자리 비움」으로 세어요. 끝나면 진짜 하늘을 한 장 찍어 달력을 채우세요."},
+en:{btn:"Sky focus",title:"Sky focus — phone down, mind up",start:"Start",stop:"Stop",min:"{m} min",rain:"Rain",wind:"Wind",wave:"Waves",mute:"Silent",run:"Put the phone down — just let it play",left:"Left the app {n}×",done:"Done! Look up — catch the real sky",shot:"📷 Catch the sky now",today:"{m} min today · {s}-day streak",help:"<b>☁ Sky focus</b> — A 15/25/50-minute focus timer with rain, wind or wave sounds. Leaving for another app counts as a slip. When it ends, look up and catch the real sky."},
+"zh-CN":{btn:"看天",title:"看天专注 — 放下手机",start:"开始",stop:"停止",min:"{m}分钟",rain:"雨声",wind:"风声",wave:"海浪",mute:"静音",run:"放下手机，只留声音",left:"离开 {n} 次",done:"完成！抬头拍一张真正的天空",shot:"📷 现在拍天空",today:"今天专注 {m} 分钟 · 连续 {s} 天",help:"<b>☁ 看天</b> — 15/25/50 分钟专注计时，配雨声、风声或海浪。切到其他应用会记为“离开”。结束后抬头拍一张真正的天空。"},
+"zh-TW":{btn:"看天",title:"看天專注 — 放下手機",start:"開始",stop:"停止",min:"{m}分鐘",rain:"雨聲",wind:"風聲",wave:"海浪",mute:"靜音",run:"放下手機，只留聲音",left:"離開 {n} 次",done:"完成！抬頭拍一張真正的天空",shot:"📷 現在拍天空",today:"今天專注 {m} 分鐘 · 連續 {s} 天",help:"<b>☁ 看天</b> — 15/25/50 分鐘專注計時，配雨聲、風聲或海浪。切到其他 App 會記為「離開」。結束後抬頭拍一張真正的天空。"},
+ja:{btn:"空ぼーっと",title:"空ぼーっと — スマホを置いて集中",start:"スタート",stop:"やめる",min:"{m}分",rain:"雨音",wind:"風",wave:"波",mute:"無音",run:"スマホは置いて、音だけ流して",left:"離脱 {n}回",done:"おわり！顔を上げて本物の空を一枚",shot:"📷 いまの空を撮る",today:"今日 {m}分集中 · {s}日連続",help:"<b>☁ 空ぼーっと</b> — 15・25・50分の集中タイマー。雨音・風・波の音つき。他のアプリに移ると「離脱」として数えます。終わったら本物の空を一枚。"},
+es:{btn:"Cielo zen",title:"Cielo zen — suelta el móvil",start:"Empezar",stop:"Parar",min:"{m} min",rain:"Lluvia",wind:"Viento",wave:"Olas",mute:"Silencio",run:"Deja el móvil, solo el sonido",left:"Saliste {n}×",done:"¡Listo! Mira arriba y captura el cielo real",shot:"📷 Capturar el cielo ahora",today:"{m} min hoy · racha de {s} días",help:"<b>☁ Cielo zen</b> — Temporizador de 15/25/50 min con lluvia, viento u olas. Salir a otra app cuenta como despiste. Al terminar, captura el cielo real."},
+fr:{btn:"Ciel zen",title:"Ciel zen — pose le téléphone",start:"Commencer",stop:"Arrêter",min:"{m} min",rain:"Pluie",wind:"Vent",wave:"Vagues",mute:"Silence",run:"Pose le téléphone, laisse le son",left:"Sorti {n}×",done:"Fini ! Lève les yeux, capture le vrai ciel",shot:"📷 Capturer le ciel",today:"{m} min aujourd'hui · {s} jours d'affilée",help:"<b>☁ Ciel zen</b> — Minuteur de 15/25/50 min avec pluie, vent ou vagues. Passer à une autre appli compte comme une distraction. À la fin, capture le vrai ciel."},
+de:{btn:"Himmelspause",title:"Himmelsfokus — Handy weg",start:"Start",stop:"Stopp",min:"{m} Min.",rain:"Regen",wind:"Wind",wave:"Wellen",mute:"Stumm",run:"Handy weglegen, nur der Klang bleibt",left:"{n}× abgelenkt",done:"Fertig! Schau hoch und fang den echten Himmel ein",shot:"📷 Himmel jetzt einfangen",today:"Heute {m} Min. · {s} Tage am Stück",help:"<b>☁ Himmelsfokus</b> — 15/25/50-Minuten-Timer mit Regen, Wind oder Wellen. Wechsel in eine andere App zählt als Ablenkung. Danach den echten Himmel einfangen."},
+pt:{btn:"Céu zen",title:"Céu zen — larga o celular",start:"Começar",stop:"Parar",min:"{m} min",rain:"Chuva",wind:"Vento",wave:"Ondas",mute:"Silêncio",run:"Larga o celular, deixa só o som",left:"Saiu {n}×",done:"Pronto! Olhe para cima e capture o céu de verdade",shot:"📷 Capturar o céu agora",today:"{m} min hoje · {s} dias seguidos",help:"<b>☁ Céu zen</b> — Timer de 15/25/50 min com chuva, vento ou ondas. Sair para outro app conta como distração. No fim, capture o céu de verdade."},
+vi:{btn:"Ngắm trời",title:"Ngắm trời — đặt điện thoại xuống",start:"Bắt đầu",stop:"Dừng",min:"{m} phút",rain:"Mưa",wind:"Gió",wave:"Sóng",mute:"Im lặng",run:"Đặt điện thoại xuống, chỉ để âm thanh",left:"Rời app {n} lần",done:"Xong! Ngẩng lên chụp bầu trời thật",shot:"📷 Chụp trời ngay",today:"Hôm nay {m} phút · chuỗi {s} ngày",help:"<b>☁ Ngắm trời</b> — Hẹn giờ tập trung 15/25/50 phút với tiếng mưa, gió hoặc sóng. Chuyển sang app khác sẽ bị tính là xao nhãng. Xong thì chụp bầu trời thật."},
+th:{btn:"มองฟ้า",title:"มองฟ้า — วางมือถือแล้วโฟกัส",start:"เริ่ม",stop:"หยุด",min:"{m} นาที",rain:"เสียงฝน",wind:"ลม",wave:"คลื่น",mute:"เงียบ",run:"วางมือถือไว้ ปล่อยแค่เสียง",left:"ออกจากแอป {n} ครั้ง",done:"เสร็จ! เงยหน้าถ่ายฟ้าจริงสักรูป",shot:"📷 ถ่ายฟ้าตอนนี้",today:"วันนี้ {m} นาที · ต่อเนื่อง {s} วัน",help:"<b>☁ มองฟ้า</b> — ตัวจับเวลาโฟกัส 15/25/50 นาที พร้อมเสียงฝน ลม หรือคลื่น ถ้าออกไปแอปอื่นจะนับเป็นหลุดโฟกัส จบแล้วถ่ายฟ้าจริงสักรูป"},
+id:{btn:"Tatap langit",title:"Tatap langit — taruh ponselmu",start:"Mulai",stop:"Berhenti",min:"{m} mnt",rain:"Hujan",wind:"Angin",wave:"Ombak",mute:"Senyap",run:"Taruh ponsel, biarkan suaranya saja",left:"Keluar {n}×",done:"Selesai! Lihat ke atas, potret langit asli",shot:"📷 Potret langit sekarang",today:"{m} mnt hari ini · {s} hari beruntun",help:"<b>☁ Tatap langit</b> — Timer fokus 15/25/50 menit dengan suara hujan, angin, atau ombak. Pindah ke aplikasi lain dihitung sebagai lengah. Setelahnya, potret langit asli."}
+};
+const F=()=>FOC[LANG]||FOC.en;
+let fMin=+LS.get('skf_min','25'),fSnd=LS.get('skf_snd','rain'),fEnd=0,fDur=0,fLeft=0,fTick=null,AC=null,fNodes=[],fLock=null;
+const fStats=()=>{try{return JSON.parse(LS.get('skf_stats','{}'))}catch(e){return{}}};
+const dkey=d=>d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
+function fStreak(st){let n=0,d=new Date();if(!st[dkey(d)])d.setDate(d.getDate()-1);while(st[dkey(d)]){n++;d.setDate(d.getDate()-1)}return n}
+function fPaint(){const t=F();$('fbtn').title=t.btn;$('fT').textContent=t.title;$('fX').textContent=T.close;
+ $('fMin').innerHTML=[15,25,50].map(m=>'<button class="pill'+(m===fMin?' on':'')+'" data-m="'+m+'">'+fmt(t.min,{m})+'</button>').join('');
+ $('fSnd').innerHTML=['rain','wind','wave','mute'].map(k=>'<button class="pill'+(k===fSnd?' on':'')+'" data-s="'+k+'">'+t[k]+'</button>').join('');
+ $('fMin').querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{if(fEnd)return;fMin=+b.dataset.m;LS.set('skf_min',fMin);fPaint();fShow(fMin*60)});
+ $('fSnd').querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{fSnd=b.dataset.s;LS.set('skf_snd',fSnd);fPaint();if(fEnd)fSound(fSnd)});
+ $('fGo').textContent=fEnd?t.stop:t.start;
+ const st=fStats();$('fStat').textContent=fmt(t.today,{m:st[dkey(new Date())]||0,s:fStreak(st)});}
+function fShow(sec){const m=Math.floor(sec/60),s=Math.floor(sec%60);$('fN').textContent=String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
+ $('fArc').style.strokeDashoffset=fDur?(282.7*(1-sec/fDur)).toFixed(1):0;}
+function fColors(){const o=store();const ks=Object.keys(o).map(Number).sort((a,b)=>b-a);const c=ks.length?o[ks[0]].c:null;
+ const fx=$('fx').style;if(c){fx.setProperty('--f1',c[0]);fx.setProperty('--f2',c[1]);fx.setProperty('--f3',c[2]);}}
+function noiseBuf(kind){const n=AC.sampleRate*4,b=AC.createBuffer(1,n,AC.sampleRate),d=b.getChannelData(0);let last=0;
+ for(let i=0;i<n;i++){const w=Math.random()*2-1;if(kind==='brown'){last=(last+.02*w)/1.02;d[i]=last*3.5}else d[i]=w}return b}
+function fSound(k){fNodes.forEach(n=>{try{n.stop?n.stop():n.disconnect()}catch(e){}});fNodes=[];if(k==='mute')return;
+ if(!AC)try{AC=new (window.AudioContext||window.webkitAudioContext)()}catch(e){return}
+ AC.resume&&AC.resume();
+ const src=AC.createBufferSource();src.buffer=noiseBuf(k==='rain'?'white':'brown');src.loop=true;
+ const f1=AC.createBiquadFilter(),g=AC.createGain(),out=AC.createGain();out.gain.value=0;out.gain.linearRampToValueAtTime(1,AC.currentTime+2);
+ if(k==='rain'){f1.type='bandpass';f1.frequency.value=2400;f1.Q.value=.6;g.gain.value=.22;}
+ else{f1.type='lowpass';f1.frequency.value=k==='wind'?520:380;g.gain.value=k==='wind'?.7:.9;
+  const lfo=AC.createOscillator(),lg=AC.createGain();lfo.frequency.value=k==='wind'?.11:.075;
+  if(k==='wind'){lg.gain.value=300;lfo.connect(lg);lg.connect(f1.frequency)}else{lg.gain.value=.45;lfo.connect(lg);lg.connect(g.gain)}
+  lfo.start();fNodes.push(lfo,lg)}
+ src.connect(f1);f1.connect(g);g.connect(out);out.connect(AC.destination);src.start();fNodes.push(src,f1,g,out);}
+function fChime(){if(!AC)return;[660,880,990].forEach((hz,i)=>{const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=hz;o.type='sine';
+ const t0=AC.currentTime+i*.35;g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(.25,t0+.02);g.gain.exponentialRampToValueAtTime(.001,t0+2.2);
+ o.connect(g);g.connect(AC.destination);o.start(t0);o.stop(t0+2.3)});try{navigator.vibrate&&navigator.vibrate([200,120,200])}catch(e){}}
+async function fWake(on){try{if(on&&navigator.wakeLock)fLock=await navigator.wakeLock.request('screen');else if(fLock){await fLock.release();fLock=null}}catch(e){}}
+function fStop(done){clearInterval(fTick);fTick=null;const spent=fDur?Math.round((fDur-Math.max(0,(fEnd-Date.now())/1000))/60):0;fEnd=0;fSound('mute');fWake(false);
+ if(spent>0){const st=fStats(),k=dkey(new Date());st[k]=(st[k]||0)+spent;LS.set('skf_stats',JSON.stringify(st))}
+ const t=F();if(done){fChime();$('fS').innerHTML=t.done;$('fGo').textContent=t.shot;$('fGo').dataset.shot='1';fShow(0);}
+ else{fShow(fMin*60);$('fS').textContent=''}
+ fPaint();if(done){$('fGo').textContent=t.shot;}}
+function fStart(){fDur=fMin*60;fEnd=Date.now()+fDur*1000;fLeft=0;fSound(fSnd);fWake(true);$('fS').textContent=F().run;delete $('fGo').dataset.shot;
+ fTick=setInterval(()=>{const r=(fEnd-Date.now())/1000;if(r<=0)fStop(true);else fShow(r)},250);fPaint();}
+$('fGo').onclick=()=>{if($('fGo').dataset.shot){delete $('fGo').dataset.shot;$('fx').classList.remove('on');$('pick').click();return}
+ if(fEnd)fStop(false);else fStart()};
+$('fbtn').onclick=()=>{fColors();fPaint();if(!fEnd){fDur=fMin*60;fShow(fDur);$('fS').textContent=''}$('fx').classList.add('on')};
+$('fX').onclick=()=>{$('fx').classList.remove('on')};
+document.addEventListener('visibilitychange',()=>{if(!fEnd)return;
+ if(document.hidden){fLeft++}else{$('fS').textContent=fmt(F().left,{n:fLeft});fWake(true);if(fEnd&&fEnd<=Date.now())fStop(true)}});
 
 if('serviceWorker'in navigator)navigator.serviceWorker.register('/sky/sw.js').catch(()=>{});
 if(!matchMedia('(display-mode: standalone)').matches)$('playBadge').style.display='inline-block';
