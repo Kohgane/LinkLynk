@@ -210,6 +210,8 @@ def _kr_near(lat, lng):
         return jsonify({"ok": False, "error": "kr data"}), 502
     free_only = request.args.get("free") == "1"
     acc_only = request.args.get("wc") == "1"
+    pub_only = request.args.get("pub") == "1"
+    _STORE = ("cafe", "ff", "mart", "rest", "cine")   # 뭘 사야 쓰기 편한 곳
     items = []
     for t in rows:
         acc = t.get("access") or ""
@@ -217,15 +219,20 @@ def _kr_near(lat, lng):
             continue
         if acc_only and "휠체어" not in acc:
             continue
+        if pub_only and t.get("ty") in _STORE:
+            continue
         if t.get("dist", 0) > 4000 and items:
             break
         items.append({"lat": t["lat"], "lng": t["lng"], "label": ident(t),
                       "user": 1 if t.get("ty") == "user" else 0,
+                      "poi": 1 if t.get("ty") in _STORE else 0,
                       "fee": t.get("fee", 0), "h24": t.get("h24", 0),
                       "wc": 1 if "휠체어" in acc else 0,
                       "baby": 1 if "기저귀" in acc else 0,
                       "dist": t.get("dist", 0), "walk": t.get("walk", 1),
                       "open": t.get("open", ""), "open_label": t.get("open_label", "")})
+    # 공중화장실을 앞으로 — 매장 화장실은 200m 더 먼 것처럼(테스트플라이트 피드백: 뭘 사야 할 것 같아 부담)
+    items.sort(key=lambda it: it["dist"] + (200 if it["poi"] else 0) + (1500 if it["open"] == "closed" else 0))
     try:
         total = len(toilet._load())
     except Exception:
@@ -260,18 +267,22 @@ def gg_near():
     coslat = math.cos(math.radians(lat))
     free_only = request.args.get("free") == "1"
     acc_only = request.args.get("wc") == "1"
+    pub_only = request.args.get("pub") == "1"
     out = []
     for t in rows:
         if free_only and t.get("fee"):
             continue
         if acc_only and "휠체어" not in (t.get("access") or ""):
             continue
+        if pub_only and t.get("ty") == "poi":
+            continue
         dy = (t["lat"] - lat) * 111320.0
         dx = (t["lng"] - lng) * 111320.0 * coslat
         d = math.hypot(dx, dy)
         if d < 4000:
             out.append((d, t))
-    out.sort(key=lambda x: x[0])
+    # 공중화장실을 앞으로 — 매장 안 화장실은 250m 더 먼 것처럼 친다(뭘 사야 하나 부담, 테스트플라이트 피드백)
+    out.sort(key=lambda x: x[0] + (250 if x[1].get("ty") == "poi" else 0))
     items = []
     for d, t in out[:20]:
         items.append({"lat": t["lat"], "lng": t["lng"], "label": ident(t),
@@ -508,7 +519,7 @@ button{font:inherit;cursor:pointer}
 <p class="sub">Restroom Finder</p>
 <div class="f" id="modeR"><button id="mWc" class="on">🚻 Restrooms</button><button id="mPh">💊 Pharmacies</button></div>
 <button class="go" id="go">Find restrooms near me</button>
-<div class="f"><button id="ffree">Free only</button><button id="fwc">Wheelchair</button></div>
+<div class="f"><button id="ffree">Free only</button><button id="fwc">Wheelchair</button><button id="fpub">Public only</button></div>
 <div id="map"><button class="locb" id="locb" aria-label="My location" title="My location">&#10148;</button></div>
 <button class="add" id="addBtn">+ Add a restroom you found here</button>
 <div id="out"><div class="msg">Tap the button to see the nearest restrooms.<div class="chips" id="chips"></div></div></div>
@@ -526,9 +537,9 @@ button{font:inherit;cursor:pointer}
 <script>
 var OUT=document.getElementById("out"),GO=document.getElementById("go"),BACK=document.getElementById("back");
 var MAPEL=document.getElementById("map");
-var MODE="wc",free=0,wc=0,last=null,map=null,layer=null,marks=[],me=null,meMark=null;
+var MODE="wc",free=0,wc=0,pub=0,last=null,map=null,layer=null,marks=[],me=null,meMark=null;
 var KO=/^ko/i.test(navigator.language||"");
-var KD={"Find restrooms near me":"내 주변 화장실 찾기","Locating...":"내 위치 찾는 중…","Free only":"무료만","Wheelchair":"휠체어",
+var KD={"Find restrooms near me":"내 주변 화장실 찾기","Locating...":"내 위치 찾는 중…","Free only":"무료만","Wheelchair":"휠체어","Public only":"공중화장실만",
 "Tap the button to see the nearest restrooms.":"위치를 켜면 가장 가까운 화장실이 바로 나옵니다.","Geolocation not supported.":"이 기기는 위치를 지원하지 않습니다.",
 "Location permission denied.":"위치 권한이 꺼져 있습니다.","Pick a city below.":"아래에서 도시를 고르세요.","You are here":"내 위치",
 "Searching...":"찾는 중…","Not covered here yet.":"여기는 아직 데이터가 없습니다.","Nearest supported city: ":"가장 가까운 지원 도시: ",
@@ -555,7 +566,7 @@ function fillChips(id){
 }
 fillChips("chips");
 if(KO){document.documentElement.lang="ko";GO.textContent=T(GO.textContent);
-  ["ffree","fwc"].forEach(function(id){var b=document.getElementById(id);b.textContent=T(b.textContent);});
+  ["ffree","fwc","fpub"].forEach(function(id){var b=document.getElementById(id);b.textContent=T(b.textContent);});
   var ab=document.getElementById("addBtn");ab.textContent=T(ab.textContent);
   var sb=document.querySelector(".sub");if(sb)sb.textContent=T(sb.textContent);}
 BACK.onclick=function(){ if(history.state&&history.state.r){history.back();} else {home();} };
@@ -565,11 +576,12 @@ function tg(id,set){var b=document.getElementById(id);
 tg("ffree",function(){free=free?0:1;});
 var GOTXT=function(){return MODE==="ph"?T("Find pharmacies near me"):T("Find restrooms near me");};
 function setMode(m){MODE=m;document.getElementById("mWc").classList.toggle("on",m==="wc");document.getElementById("mPh").classList.toggle("on",m==="ph");
-  GO.textContent=GOTXT();var fw=document.getElementById("fwc");fw.style.display=m==="ph"?"none":"";
+  GO.textContent=GOTXT();var fw=document.getElementById("fwc");fw.style.display=m==="ph"?"none":"";document.getElementById("fpub").style.display=m==="ph"?"none":"";
   document.getElementById("ffree").textContent=m==="ph"?T("24h only"):T("Free only");
   document.getElementById("addBtn").style.display=m==="ph"?"none":"";if(last)query(last[0],last[1],true);}
 ["mWc","mPh"].forEach(function(id){var b=document.getElementById(id);if(KO)b.textContent=T(b.textContent);b.onclick=function(){setMode(id==="mPh"?"ph":"wc");};});
 tg("fwc",function(){wc=wc?0:1;});
+tg("fpub",function(){pub=pub?0:1;});
 GO.onclick=function(){
   if(!navigator.geolocation){OUT.innerHTML='<div class="msg">'+T("Geolocation not supported.")+'</div>';return;}
   GO.disabled=true;GO.textContent=T("Locating...");
@@ -718,7 +730,7 @@ function query(lat,lng,keep){
   BACK.classList.add("on");
   if(!keep){ try{history.pushState({r:1},"","#results");}catch(e){} }
   OUT.innerHTML='<div class="msg">'+T("Searching...")+'</div>';
-  fetch(MODE==="ph"?"/api/gg/pharm?lat="+lat+"&lng="+lng+(free?"&h24=1":""):"/api/gg/near?lat="+lat+"&lng="+lng+(free?"&free=1":"")+(wc?"&wc=1":""))
+  fetch(MODE==="ph"?"/api/gg/pharm?lat="+lat+"&lng="+lng+(free?"&h24=1":""):"/api/gg/near?lat="+lat+"&lng="+lng+(free?"&free=1":"")+(wc?"&wc=1":"")+(pub?"&pub=1":""))
    .then(function(r){return r.json();}).then(function(d){
     if(!d.ok){OUT.innerHTML='<div class="msg">'+esc(d.error)+'</div>';return;}
     if(!d.covered){

@@ -1948,6 +1948,60 @@ def _pig_out(picks):
     return out
 
 
+_PIG_PH = {}
+
+
+def _pig_photo_one(name, lat=None, lng=None):
+    """네이버 지도에서 가게를 찾아 사진 3장 — 음식·가게 사진. 못 찾으면 빈 목록."""
+    import re as _re, urllib.parse as _upq
+    k = (name, round(float(lat), 3) if lat else None, round(float(lng), 3) if lng else None)
+    if k in _PIG_PH:
+        return _PIG_PH[k]
+    out = []
+    try:
+        hdr = {"Referer": "https://map.naver.com/", "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0 Safari/537.36"}
+        q = "https://map.naver.com/p/api/search/instant-search?query=" + _upq.quote(name)
+        if lat and lng:
+            q += "&coords=%s,%s" % (lat, lng)
+        with _ur.urlopen(_ur.Request(q, headers=hdr), timeout=6) as r:
+            pl = (json.loads(r.read()).get("place") or [])
+        norm = lambda t: _re.sub(r"\s+|[()·]", "", t or "")
+        n0 = norm(name)
+        best = None
+        for c in pl[:6]:
+            t = norm(c.get("title"))
+            if t and (t == n0 or t in n0 or n0 in t):
+                best = c; break
+        if best is None and pl and lat and lng:
+            best = pl[0] if norm(pl[0].get("title"))[:2] == n0[:2] else None
+        if best:
+            with _ur.urlopen(_ur.Request("https://map.naver.com/p/api/place/summary/%s" % best["id"], headers=hdr), timeout=6) as r:
+                d = (json.loads(r.read()).get("data") or {}).get("placeDetail") or {}
+            for im in ((d.get("images") or {}).get("images") or [])[:3]:
+                u = im.get("origin") or im.get("originalUrl")
+                if u:
+                    out.append("https://search.pstatic.net/common/?src=" + _upq.quote(u, safe="") + "&type=f320_320")
+    except Exception:
+        out = []
+    if len(_PIG_PH) > 3000:
+        _PIG_PH.clear()
+    _PIG_PH[k] = out
+    return out
+
+
+@app.route("/api/dwaeji/photos", methods=["POST"])
+def dwaeji_photos_api():
+    """추천 가게마다 사진 — 결과 카드에 음식·가게 사진을 붙인다(테스트플라이트 피드백)."""
+    import concurrent.futures as _cf
+    d = request.get_json(force=True, silent=True) or {}
+    items = [x for x in (d.get("items") or [])[:12] if isinstance(x, dict) and x.get("name")]
+    if not items:
+        return jsonify({"ok": True, "photos": []})
+    with _cf.ThreadPoolExecutor(max_workers=6) as ex:
+        res = list(ex.map(lambda x: _pig_photo_one(str(x["name"])[:40], x.get("lat"), x.get("lng")) if str(x.get("cc") or "KR") in ("", "KR") else [], items))
+    return jsonify({"ok": True, "photos": res})
+
+
 @app.route("/api/dwaeji/job/<jid>")
 def dwaeji_job_api(jid):
     """후기 읽고 다듬은 결과(브리가네 쪽 파일)를 가져온다. 아직이면 done:false."""
@@ -2192,6 +2246,7 @@ def dwaeji_reco_api():
         "\"cons\":\"솔직한 단점 한 줄(없으면 '딱히 없음')\","
         "\"diary\":\"식사일기풍 한 줄 감상(예: '국물 한 술에 어깨가 풀렸다. 재방문 100번.')\","
         "\"tip\":\"타이밍·웨이팅 회피 팁 한 줄\",\"q\":\"네이버지도 검색어(지역+상호)\"}x5]}"
+        "\n★칸끼리 같은 말 반복 금지 — why(맛의 근거)·diary(먹은 느낌)·cons(단점)·tip(실전 요령)은 서로 다른 정보여야 한다. cons가 웨이팅이면 tip에 또 웨이팅을 쓰지 말고 다른 요령(주문 순서·자리·주차·결제)을 써라. 쓸 게 없으면 빈 문자열."
     )
     user = (f"지역: {region}\n음식 종류: {food or '무엇이든 — 그 동네 최고 시그니처로'}\n"
             f"분위기·상황: {mood or '상관없음'}\n인원·예산: {party or '보통'}\n"
