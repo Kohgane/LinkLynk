@@ -171,7 +171,7 @@ $('go').onclick=async()=>{
         <div class="why">${esc(p.why)}</div>
         ${p.diary&&!same(p.diary,p.why)?`<div class="diary">"${esc(p.diary)}"</div>`:''}
         ${good(p.cons)?`<div class="cons">😥 ${esc(p.cons)}</div>`:''}
-        ${good(p.tip)&&!/추천한다\.?$|추천합니다\.?$/.test(p.tip)&&!same(p.tip,p.cons)&&!same(p.tip,p.why)?`<div class="tip">💡 ${esc(p.tip)}</div>`:''}
+        ${good(p.tip)&&!/추천한다\.?$|추천합니다\.?$/.test(p.tip)&&!same(p.tip,p.cons)&&!same(p.tip,p.why)&&!same(p.tip,p.dish)?`<div class="tip">💡 ${esc(p.tip)}</div>`:''}
         <div class="maps">${mapLinks(p,q)}</div>`;
       $('res').insertBefore(el,$('res').querySelector('#shareMap'));
     });};
