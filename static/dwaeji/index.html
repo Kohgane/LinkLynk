@@ -35,6 +35,7 @@ input::placeholder{color:#6a5a58}
 .pick .area{font-size:12px;color:var(--sub)}
 .pick .dish{display:inline-block;background:#160f11;border:1px solid var(--line);color:var(--pink);font-size:12px;font-weight:700;padding:4px 10px;border-radius:8px;margin:8px 0 6px}
 .pick .why{font-size:13px;line-height:1.6;color:#e8d8d2}
+.pick .phs{display:flex;gap:6px;margin:8px 0 6px;overflow-x:auto}.pick .phs img{width:92px;height:92px;flex:none;object-fit:cover;border-radius:10px;background:#2a1f22}
 .rgrow{display:flex;gap:8px}.rgrow input{flex:1;min-width:0}
 #here{flex:none;border:1px solid #e05572;background:rgba(224,85,114,.12);color:#ff8fa3;border-radius:12px;padding:0 12px;font-size:14px;font-weight:800;white-space:nowrap}
 #here:disabled{opacity:.6}
@@ -140,6 +141,14 @@ function chipify(box, single){
 chipify($('foodChips'),true);chipify($('moodChips'),true);chipify($('partyChips'),true);
 const val=box=>{const c=box.querySelector('.chip.on');return c?c.textContent:'';};
 
+/* 칸끼리 같은 말이면 하나만 — 글자 2-gram 겹침 + 둘 다 웨이팅 얘기 */
+const _bg=t=>{t=String(t||'').replace(/[^가-힣A-Za-z0-9]/g,'');const o=new Set();for(let i=0;i<t.length-1;i++)o.add(t.slice(i,i+2));return o};
+function same(a,b){if(!a||!b)return false;const W=/웨이팅|줄|대기|기다/;if(W.test(a)&&W.test(b))return true;const A=_bg(a),B=_bg(b);if(!A.size||!B.size)return false;let n=0;A.forEach(x=>{if(B.has(x))n++});return n/Math.min(A.size,B.size)>0.42}
+const _phC={};
+async function loadPh(ps){const it=ps.map(p=>({name:p.name,lat:p.lat,lng:p.lng,cc:p.cc}));const key=JSON.stringify(it.map(x=>x.name));
+ try{const ph=_phC[key]||(await (await fetch('/api/dwaeji/photos',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:it})})).json()).photos||[];_phC[key]=ph;
+  document.querySelectorAll('.phs[data-pi]').forEach(el=>{const u=ph[+el.dataset.pi]||[];if(!u.length)return;el.innerHTML=u.map(x=>'<img loading="lazy" referrerpolicy="no-referrer" alt="" src="'+x+'" onerror="this.remove()">').join('');el.hidden=false;});}catch(e){}}
+
 $('go').onclick=async()=>{
   const region=$('region').value.trim();
   if(region.length<2){$('region').focus();$('region').style.borderColor='#e05572';return;}
@@ -156,16 +165,17 @@ $('go').onclick=async()=>{
       const el=document.createElement('div');el.className='pick';
       const q=encodeURIComponent(p.q||region+' '+p.name);
       el.innerHTML=`<span class="no">🐷 ${i+1}번 냄새</span>
+        <div class="phs" data-pi="${i}" hidden></div>
         <h3>${esc(p.name)}${isSaved(p.name)?'<span class="savedB">⭐ 찜해 두신 곳</span>':''}</h3><div class="area">📍 ${esc(p.area)}</div>
         <div class="dish">🍽 ${esc(p.dish)}</div>
         <div class="why">${esc(p.why)}</div>
-        ${p.diary?`<div class="diary">"${esc(p.diary)}"</div>`:''}
+        ${p.diary&&!same(p.diary,p.why)?`<div class="diary">"${esc(p.diary)}"</div>`:''}
         ${good(p.cons)?`<div class="cons">😥 ${esc(p.cons)}</div>`:''}
-        ${good(p.tip)&&!/추천한다\.?$|추천합니다\.?$/.test(p.tip)?`<div class="tip">💡 ${esc(p.tip)}</div>`:''}
+        ${good(p.tip)&&!/추천한다\.?$|추천합니다\.?$/.test(p.tip)&&!same(p.tip,p.cons)&&!same(p.tip,p.why)?`<div class="tip">💡 ${esc(p.tip)}</div>`:''}
         <div class="maps">${mapLinks(p,q)}</div>`;
       $('res').insertBefore(el,$('res').querySelector('#shareMap'));
     });};
-    draw(d.picks);
+    draw(d.picks);loadPh(d.picks);
     if(d.job){
       const note=document.createElement('div');note.id='enrichNote';
       note.style.cssText='font-size:12.5px;opacity:.75;text-align:center;margin:4px 0 10px';
@@ -173,7 +183,7 @@ $('go').onclick=async()=>{
       $('res').prepend(note);
       let n=0;const tick=async()=>{n++;if(!document.body.contains(note))return;
         try{const rr=await fetch('/api/dwaeji/job/'+encodeURIComponent(d.job));const j=await rr.json();
-          if(j.done){if(!document.body.contains(note))return;note.remove();if(j.ok&&j.picks&&j.picks.length){d.picks=j.picks;draw(j.picks);}return;}}catch(e){}
+          if(j.done){if(!document.body.contains(note))return;note.remove();if(j.ok&&j.picks&&j.picks.length){d.picks=j.picks;draw(j.picks);loadPh(j.picks);}return;}}catch(e){}
         if(n<36)setTimeout(tick,2500);else note.remove();};
       setTimeout(tick,7000);
     }
