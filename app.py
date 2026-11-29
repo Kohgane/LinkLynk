@@ -2663,6 +2663,20 @@ def sky_asset(fn):
     return send_from_directory("static/sky", fn)
 
 
+# 하늘일기(가제) — SameSky 와 별개 앱. 색 풀(/api/sky/*)만 같이 쓴다
+@app.route("/diary")
+@app.route("/diary/")
+def diary_page():
+    from flask import send_from_directory
+    return send_from_directory("static/diary", "index.html")
+
+
+@app.route("/diary/<path:fn>")
+def diary_asset(fn):
+    from flask import send_from_directory
+    return send_from_directory("static/diary", fn)
+
+
 @app.route("/api/sky/add", methods=["POST", "OPTIONS"])
 def sky_add():
     hdr = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type"}
@@ -4411,7 +4425,7 @@ def _adsense(resp):
 #     _KEEP _STAY       인덱스나우 키파일·구글·네이버 소유확인 html·쓰레드 카드이미지.
 #                       쓰레드 게시가 그 URL 을 200 으로 사전확인한다. 301 이면 게시가 막힌다
 #     /sw.js /manifest.json /icon-* /og/*  설치된 PWA 가 같은 오리진에서 받아야 한다
-MOVED = ("/majak", "/hwatu", "/sky", "/dwaeji", "/fly", "/fly/v2/",
+MOVED = ("/majak", "/hwatu", "/sky", "/diary", "/dwaeji", "/fly", "/fly/v2/",
          "/gottago", "/eats", "/gift", "/aiknows", "/duty")
 _MOVE = {}
 for _p in MOVED:
