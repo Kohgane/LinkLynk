@@ -2663,18 +2663,13 @@ def sky_asset(fn):
     return send_from_directory("static/sky", fn)
 
 
-# 하늘일기(가제) — SameSky 와 별개 앱. 색 풀(/api/sky/*)만 같이 쓴다
+# 하늘일기 = SameSky 의 한국명. 잠깐 따로 열었던 /diary 는 /sky 로 보낸다
 @app.route("/diary")
 @app.route("/diary/")
-def diary_page():
-    from flask import send_from_directory
-    return send_from_directory("static/diary", "index.html")
-
-
 @app.route("/diary/<path:fn>")
-def diary_asset(fn):
-    from flask import send_from_directory
-    return send_from_directory("static/diary", fn)
+def diary_page(fn=""):
+    from flask import redirect
+    return redirect("/sky", code=301)
 
 
 @app.route("/api/sky/add", methods=["POST", "OPTIONS"])
