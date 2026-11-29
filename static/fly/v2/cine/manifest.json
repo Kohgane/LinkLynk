@@ -396,6 +396,17 @@
    "poster": "/fly/v2/cine/hagia-sophia.jpg",
    "src": "copernicus-dem+sentinel2+bluemarble"
   },
+  "hallasan": {
+   "built": "2026-11-29",
+   "bytes": 782447,
+   "dur": 6.0,
+   "endPitch": -16.0,
+   "endRange": 15600,
+   "fps": 20,
+   "mp4": "/fly/v2/cine/hallasan.mp4",
+   "poster": "/fly/v2/cine/hallasan.jpg",
+   "src": "copernicus-dem+sentinel2+bluemarble"
+  },
   "hallstatt": {
    "built": "2026-11-20",
    "bytes": 1062121,
