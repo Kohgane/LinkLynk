@@ -145,7 +145,7 @@ const val=box=>{const c=box.querySelector('.chip.on');return c?c.textContent:'';
 const _bg=t=>{t=String(t||'').replace(/[^가-힣A-Za-z0-9]/g,'');const o=new Set();for(let i=0;i<t.length-1;i++)o.add(t.slice(i,i+2));return o};
 function same(a,b){if(!a||!b)return false;const W=/웨이팅|줄|대기|기다/;if(W.test(a)&&W.test(b))return true;const A=_bg(a),B=_bg(b);if(!A.size||!B.size)return false;let n=0;A.forEach(x=>{if(B.has(x))n++});return n/Math.min(A.size,B.size)>0.42}
 const _phC={};
-async function loadPh(ps){const it=ps.map(p=>({name:p.name,lat:p.lat,lng:p.lng,cc:p.cc}));const key=JSON.stringify(it.map(x=>x.name));
+async function loadPh(ps){const it=ps.map(p=>({name:p.name,lat:p.lat,lng:p.lng,cc:p.cc,q:p.q}));const key=JSON.stringify(it.map(x=>x.name));
  try{const ph=_phC[key]||(await (await fetch('/api/dwaeji/photos',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:it})})).json()).photos||[];_phC[key]=ph;
   document.querySelectorAll('.phs[data-pi]').forEach(el=>{const u=ph[+el.dataset.pi]||[];if(!u.length)return;el.innerHTML=u.map(x=>'<img loading="lazy" referrerpolicy="no-referrer" alt="" src="'+x+'" onerror="this.remove()">').join('');el.hidden=false;});}catch(e){}}
 
