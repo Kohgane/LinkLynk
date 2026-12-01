@@ -792,6 +792,17 @@
    "poster": "/fly/v2/cine/pangong-tso.jpg",
    "src": "copernicus-dem+sentinel2+bluemarble"
   },
+  "paro-valley": {
+   "built": "2026-12-01",
+   "bytes": 720091,
+   "dur": 6.0,
+   "endPitch": -16.0,
+   "endRange": 13000,
+   "fps": 20,
+   "mp4": "/fly/v2/cine/paro-valley.mp4",
+   "poster": "/fly/v2/cine/paro-valley.jpg",
+   "src": "copernicus-dem+sentinel2+bluemarble"
+  },
   "perito-moreno": {
    "built": "2026-11-12",
    "bytes": 1083845,
