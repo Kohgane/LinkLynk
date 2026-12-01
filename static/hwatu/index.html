@@ -237,6 +237,39 @@ body::before{background:
 html,body{overflow-x:hidden}
 @media (max-width:360px){.tools{flex-wrap:wrap!important}.tools>*{flex:1 1 calc(50% - 6px)!important;min-width:0}#itm button{white-space:normal!important;line-height:1.35}}
 </style>
+<style id="rd">/* 가독성 + 노잣돈 아래로 (2026-12-01) */
+.bub{font-size:15.5px!important;line-height:1.7!important;color:#efe6d2!important}
+.meta{font-size:13.5px!important;color:#cfc5b0!important;justify-content:space-around!important}
+.meta b{font-size:17px!important}
+.seat .who{font-size:12.5px!important;letter-spacing:.3em!important;color:#d9cfb8!important;font-weight:700}
+.hname.lo{color:#cfc5b0!important;-webkit-text-fill-color:#cfc5b0!important}
+.pot{font-size:14px!important;color:#e6dcc6!important}
+.pot b{font-size:24px!important}
+.table .seat:last-child .who{display:none}
+.wallet{display:flex;align-items:center;justify-content:center;gap:9px;margin:8px 0 0;padding:6px 18px;border-radius:999px;border:1px solid rgba(216,180,106,.55);background:linear-gradient(180deg,rgba(216,180,106,.16),rgba(216,180,106,.05));box-shadow:0 6px 18px #0008;position:relative}
+.wallet .coin{width:26px;height:26px;position:relative}
+.wallet .wl{font-family:var(--sans);font-size:14px;font-weight:700;color:#efe6d2;letter-spacing:.04em}
+.wallet b{font-family:var(--num);font-size:27px;font-weight:700;color:#f3dfa6;line-height:1;min-width:2ch;text-align:right}
+.wallet .wu{font-size:15px;color:#efe6d2;font-weight:700}
+.wdl{position:absolute;right:-6px;top:-8px;font-family:var(--num);font-weight:700;font-size:22px;pointer-events:none;text-shadow:0 2px 6px #000}
+.wdl.up{color:#8ff0d6}.wdl.dn{color:#ff8a7a}
+.diff button{font-size:14px!important}
+.diff button:not(.on):not(:disabled){color:#cfc5b0!important}
+#itm{flex-wrap:wrap}
+#itm button{font-size:12.5px!important;min-width:0;white-space:normal;line-height:1.35;padding:9px 6px!important}
+#diffN{font-size:12px!important;letter-spacing:-.01em;color:#cfc5b0!important;line-height:1.5}
+.luck{font-size:13.5px!important;color:#cfc5b0!important}
+.tools button{font-size:14px!important;color:#d9cfb8!important}
+.jokbo{font-size:13.5px!important;line-height:1.8!important;color:#ddd3bd!important}
+.foot{font-size:12px!important;color:#8a8070!important;line-height:1.6}
+.foot a{color:#a89d87!important}
+.hand .cd{width:84px!important}
+.hand{min-height:120px!important}
+.meta{padding:6px 12px!important;margin-bottom:6px!important}
+.diff{margin:8px 0 2px!important}
+.diff button{padding:5px 0!important}
+.table{gap:6px!important}
+</style><script>(function(){var last=null;function tick(){var b=document.getElementById('bank');if(!b)return;var v=parseInt(b.textContent,10);if(last!==null&&!isNaN(v)&&v!==last){var d=v-last,w=document.getElementById('wal'),e=document.createElement('span');e.className='wdl '+(d>0?'up':'dn');e.textContent=(d>0?'+':'')+d;w.appendChild(e);try{e.animate([{transform:'translateY(0)',opacity:1},{transform:'translateY(-34px)',opacity:0}],{duration:1300,easing:'ease-out'}).onfinish=function(){e.remove()};b.animate([{transform:'scale(1)'},{transform:'scale(1.35)'},{transform:'scale(1)'}],{duration:420})}catch(x){setTimeout(function(){e.remove()},1300)}}if(!isNaN(v))last=v}setInterval(tick,200)})();</script>
 </head><body data-fx="hwatu"><svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <filter id="mhRough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3"/><feDisplacementMap in="SourceGraphic" scale="0.7"/></filter>
 <filter id="mhPaper" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="1.2" numOctaves="3" seed="9"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 .95  0 0 0 0 .85  0 0 0 .09 0"/><feComposite in2="SourceGraphic" operator="in"/></filter>
@@ -272,12 +305,13 @@ html,body{overflow-x:hidden}
 </svg>
 <div class="bub" id="say">노잣돈 걸고 <b>섯다</b> 한 판 하지. 이기면 이승에 하루 더 머물게 해주마.</div>
 </div>
-<div class="meta z"><span>💰 노잣돈 <b id="bank">100</b>냥</span><span>🔥 <b id="stk">0</b>일째 살아있음</span><span>오늘 <b id="rec">0승 0패</b></span></div>
+<div class="meta z"><span>🔥 <b id="stk">0</b>일째 살아있음</span><span>오늘 <b id="rec">0승 0패</b></span></div>
 <div class="table z">
  <div class="seat"><div class="who">저승차사</div><div class="hand" id="hc"></div><div class="hname lo" id="nc"></div></div>
  <div class="pot"><span class="coin"></span>판돈 <b id="pot">0</b>냥</div>
  <div class="seat"><div class="hname" id="np"></div><div class="hand" id="hp"></div><div class="who">산 자 (나)</div></div>
 </div>
+<div class="wallet z" id="wal"><span class="coin"></span><span class="wl">산 자(나) 노잣돈</span><b id="bank">100</b><span class="wu">냥</span></div>
 <div class="diff z" id="diff"><button data-d="j1">진광</button><button data-d="j2">초강</button><button data-d="j3">송제</button><button data-d="j4">오관</button><button data-d="j5">염라</button><button data-d="j6">변성</button><button data-d="j7">태산</button><button data-d="j8">평등</button><button data-d="j9">도시</button><button data-d="j10">전륜</button></div><div class="z" id="diffN" style="font-size:11.5px;color:#9c8f7c;text-align:center;margin:0 0 6px;min-height:16px"></div>
 <div class="acts z" id="acts"></div>
 <div class="luck z" id="luck"></div>
