@@ -363,6 +363,17 @@
    "poster": "/fly/v2/cine/giant-s-causeway.jpg",
    "src": "copernicus-dem+sentinel2+bluemarble"
   },
+  "gobi-desert": {
+   "built": "2026-12-01",
+   "bytes": 705925,
+   "dur": 6.0,
+   "endPitch": -18.0,
+   "endRange": 23040,
+   "fps": 20,
+   "mp4": "/fly/v2/cine/gobi-desert.mp4",
+   "poster": "/fly/v2/cine/gobi-desert.jpg",
+   "src": "copernicus-dem+sentinel2+bluemarble"
+  },
   "grand-canyon": {
    "built": "2026-10-28",
    "bytes": 1563964,
