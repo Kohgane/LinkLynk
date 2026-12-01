@@ -176,6 +176,17 @@
    "poster": "/fly/v2/cine/cappadocia.jpg",
    "src": "copernicus-dem+sentinel2+bluemarble"
   },
+  "cenotes": {
+   "built": "2026-12-01",
+   "bytes": 184009,
+   "dur": 6.0,
+   "endPitch": -26.0,
+   "endRange": 7000,
+   "fps": 20,
+   "mp4": "/fly/v2/cine/cenotes.mp4",
+   "poster": "/fly/v2/cine/cenotes.jpg",
+   "src": "copernicus-dem+sentinel2+bluemarble"
+  },
   "chichen-itza": {
    "built": "2026-11-25",
    "bytes": 582193,
