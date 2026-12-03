@@ -44,6 +44,8 @@ from canibring_v1 import cb_bp
 app.register_blueprint(cb_bp)
 from parking_v1 import pk_bp
 app.register_blueprint(pk_bp)
+from hwduel_v1 import hd_bp
+app.register_blueprint(hd_bp)
 app.secret_key = os.environ.get("LINKLYNK_SESSION_SECRET", "dev-secret-change-me")
 from datetime import timedelta
 app.permanent_session_lifetime = timedelta(days=365)  # 로그인 1년 유지 (자동로그인)
