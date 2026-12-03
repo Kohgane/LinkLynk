@@ -211,7 +211,9 @@ def room_join(code):
             p = _new_player(name or "산 자2")
             if p["name"] == st["p"][0]["name"]: p["name"] = (p["name"] + "2")[:10]
             st["p"].append(p); st["log"].append(f"{p['name']} 입장 — 둘 다 '시작'을 누르면 패가 돈다")
+            p["seen"] = time.time()
             _save(cur, st)
+            _notify(st, 0, "저승화투 · 친구 입장!", f"{p['name']} 님이 방({code})에 들어왔다. 지금 한 판!")
             return jsonify(ok=True, code=code, tok=p["tok"], v=_view(st, 1))
     finally:
         cn.close()
@@ -227,6 +229,8 @@ def room_get(code):
             if not st: return jsonify(ok=False, err="없는 방이다"), 404
             me = _who(st, request.args.get("t"))
             if me is None: return jsonify(ok=False, err="이 방 사람이 아니다"), 403
+            cur.execute("UPDATE hw_rooms SET st = jsonb_set(st, %s, to_jsonb(%s::float)) WHERE code=%s",
+                        ("{p,%d,seen}" % me, time.time(), code))
             r = jsonify(ok=True, v=_view(st, me))
             r.headers["Cache-Control"] = "no-store"
             return r
@@ -245,9 +249,129 @@ def room_act(code):
             if not st: return jsonify(ok=False, err="없는 방이다"), 404
             me = _who(st, j.get("t"))
             if me is None: return jsonify(ok=False, err="이 방 사람이 아니다"), 403
+            ph0, tn0 = st.get("phase"), st.get("turn")
             err = _act(st, me, j.get("a"))
             if err: return jsonify(ok=False, err=err, v=_view(st, me))
+            st["p"][me]["seen"] = time.time()
             _save(cur, st)
+            o = 1 - me
+            if len(st["p"]) == 2:
+                nm = st["p"][me]["name"]
+                if st["phase"] == "bet" and st.get("turn") == o and (ph0 != "bet" or tn0 != o):
+                    _notify(st, o, "저승화투 · 네 차례", f"{nm} 님이 기다린다 (판돈 {st['pot']})")
+                elif st["phase"] in ("show", "over") and ph0 == "bet":
+                    _notify(st, o, "저승화투 · 패 깠다", (st.get("log") or [""])[-1])
+                elif j.get("a") == "ready" and st["phase"] != "bet" and not st["p"][o].get("ready"):
+                    _notify(st, o, "저승화투 · 다음 판 대기", f"{nm} 님이 준비됐다")
             return jsonify(ok=True, v=_view(st, me))
+    finally:
+        cn.close()
+
+
+# ── 웹 푸시(VAPID + aes128gcm, cryptography 만 사용) — 상대가 들어오거나 내 차례면 알림 ──
+import base64, hmac, hashlib, threading, urllib.request as _ur
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives import serialization, hashes
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
+_VK = [None]
+
+
+def _b64u(b): return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+def _ub64u(s): return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
+def _hm(k, m): return hmac.new(k, m, hashlib.sha256).digest()
+
+
+def _vapid():
+    if _VK[0]: return _VK[0]
+    cn = _cn()
+    try:
+        with cn, cn.cursor() as c:
+            c.execute("CREATE TABLE IF NOT EXISTS hw_kv(k text primary key, v text)")
+            c.execute("SELECT v FROM hw_kv WHERE k='vapid'")
+            r = c.fetchone()
+            if not r:
+                pk = ec.generate_private_key(ec.SECP256R1())
+                pem = pk.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                       serialization.NoEncryption()).decode()
+                c.execute("INSERT INTO hw_kv(k,v) VALUES('vapid',%s) ON CONFLICT (k) DO NOTHING", (pem,))
+                c.execute("SELECT v FROM hw_kv WHERE k='vapid'")
+                r = c.fetchone()
+    finally:
+        cn.close()
+    pk = serialization.load_pem_private_key(r[0].encode(), None)
+    pub = pk.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+    _VK[0] = (pk, pub)
+    return _VK[0]
+
+
+def _encrypt(sub, data):
+    ua_pub = _ub64u(sub["keys"]["p256dh"]); auth = _ub64u(sub["keys"]["auth"])
+    eph = ec.generate_private_key(ec.SECP256R1())
+    as_pub = eph.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+    shared = eph.exchange(ec.ECDH(), ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), ua_pub))
+    ikm = _hm(_hm(auth, shared), b"WebPush: info\x00" + ua_pub + as_pub + b"\x01")
+    salt = os.urandom(16); prk = _hm(salt, ikm)
+    cek = _hm(prk, b"Content-Encoding: aes128gcm\x00\x01")[:16]
+    nonce = _hm(prk, b"Content-Encoding: nonce\x00\x01")[:12]
+    ct = AESGCM(cek).encrypt(nonce, data + b"\x02", None)
+    return salt + (4096).to_bytes(4, "big") + bytes([65]) + as_pub + ct
+
+
+def _jwt(aud):
+    pk, pub = _vapid()
+    h = _b64u(json.dumps({"typ": "JWT", "alg": "ES256"}).encode())
+    b = _b64u(json.dumps({"aud": aud, "exp": int(time.time()) + 12 * 3600,
+                          "sub": "mailto:cigua7134@gmail.com"}).encode())
+    r, s = decode_dss_signature(pk.sign((h + "." + b).encode(), ec.ECDSA(hashes.SHA256())))
+    return h + "." + b + "." + _b64u(r.to_bytes(32, "big") + s.to_bytes(32, "big")), _b64u(pub)
+
+
+def _push_one(sub, title, body, url):
+    try:
+        ep = sub["endpoint"]; u = ep.split("/")
+        tok, k = _jwt(u[0] + "//" + u[2])
+        data = _encrypt(sub, json.dumps({"title": title, "body": body, "url": url}, ensure_ascii=False).encode())
+        rq = _ur.Request(ep, data=data, method="POST", headers={
+            "Authorization": f"vapid t={tok}, k={k}", "Content-Encoding": "aes128gcm",
+            "Content-Type": "application/octet-stream", "TTL": "300", "Urgency": "high"})
+        _ur.urlopen(rq, timeout=10).read()
+    except Exception as e:
+        print("hwduel push fail", str(e)[:200])
+
+
+def _notify(st, who, title, body):
+    """who 가 최근 4초 안에 화면을 보고 있으면(폴링 중) 생략."""
+    try:
+        p = st["p"][who]
+        if not p.get("sub") or time.time() - float(p.get("seen") or 0) < 4: return
+        url = "https://apps.kohganemultishop.org/hwatu/duel.html?r=" + st["code"]
+        threading.Thread(target=_push_one, args=(p["sub"], title, body, url), daemon=True).start()
+    except Exception:
+        pass
+
+
+@hd_bp.route("/api/hwatu/push/key")
+def push_key():
+    return jsonify(ok=True, key=_b64u(_vapid()[1]))
+
+
+@hd_bp.route("/api/hwatu/room/<code>/sub", methods=["POST"])
+def room_sub(code):
+    code = code.upper()[:8]
+    j = request.get_json(silent=True) or {}
+    sub = j.get("sub") or {}
+    if not (isinstance(sub, dict) and str(sub.get("endpoint", "")).startswith("https://") and (sub.get("keys") or {}).get("p256dh")):
+        return jsonify(ok=False, err="bad sub"), 400
+    sub = {"endpoint": sub["endpoint"][:600], "keys": {"p256dh": sub["keys"]["p256dh"][:200], "auth": sub["keys"].get("auth", "")[:100]}}
+    cn = _cn()
+    try:
+        with cn, cn.cursor() as cur:
+            st = _load(cur, code)
+            if not st: return jsonify(ok=False), 404
+            me = _who(st, j.get("t"))
+            if me is None: return jsonify(ok=False), 403
+            st["p"][me]["sub"] = sub; _save(cur, st)
+            return jsonify(ok=True)
     finally:
         cn.close()
