@@ -1,105 +1,145 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>저승화투 · 친구 대결</title>
-<meta name="description" content="친구랑 1:1 섯다 한 판 — 링크 하나로 저승 화투방에 초대">
+<title>저승화투 · 판방</title>
+<meta name="description" content="친구·컴퓨터 여럿이서 섯다 한 판 — 2~6명, 링크 하나로 초대">
 <link rel="icon" href="/hwatu/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Gowun+Batang:wght@400;700&family=Noto+Sans+KR:wght@400;700;900&display=swap">
 <style>
-:root{--bg:#0d0b10;--panel:#171220;--line:#3a3040;--paper:#efe6d2;--mist:#cfc5b0;--dim:#8a8070;--gold:#d8b46a;--gl2:#f3dfa6;--red:#c8362a;
+:root{--bg:#0d0b10;--line:#3a3040;--paper:#efe6d2;--mist:#cfc5b0;--dim:#8a8070;--gold:#d8b46a;--gl2:#f3dfa6;--red:#c8362a;--ok:#8ff0d6;--bad:#ff8a7a;
  --num:"Cormorant Garamond",Georgia,serif;--sans:"Noto Sans KR",system-ui,sans-serif;--ser:"Gowun Batang",serif;color-scheme:dark}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--paper);font-family:var(--sans)}
-body{min-height:100vh;padding:max(10px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
+body{min-height:100vh;padding:max(10px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));
  background:radial-gradient(120% 60% at 50% 0%,#2a1622 0%,transparent 60%),var(--bg)}
-.wrap{max-width:440px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+.wrap{max-width:460px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
 header{display:flex;align-items:center;justify-content:space-between}
 header a{color:var(--mist);text-decoration:none;font-size:14px}
-h1{font-family:var(--ser);font-size:22px;margin:0;letter-spacing:.12em}h1 b{color:var(--red)}
-.card{background:linear-gradient(#1d1726,#171220);border:1px solid var(--line);border-radius:16px;padding:16px}
+h1{font-family:var(--ser);font-size:21px;margin:0;letter-spacing:.1em}h1 b{color:var(--red)}
+.card{background:linear-gradient(#1d1726,#171220);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.card h2{margin:0;font-size:16px;font-family:var(--ser);color:var(--gl2);letter-spacing:.06em}
 label{font-size:13px;color:var(--mist);display:block;margin-bottom:6px}
 input{width:100%;font:inherit;font-size:17px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:#0f0c14;color:var(--paper)}
 input.code{text-transform:uppercase;letter-spacing:.35em;text-align:center;font-weight:900}
-button{font-family:inherit;font-size:16px;font-weight:900;padding:14px 0;border-radius:12px;border:1px solid var(--line);background:#ffffff0a;color:var(--paper);cursor:pointer;width:100%}
+button{font-family:inherit;font-size:16px;font-weight:900;padding:13px 0;border-radius:12px;border:1px solid var(--line);background:#ffffff0a;color:var(--paper);cursor:pointer;width:100%}
 button.pri{background:linear-gradient(180deg,#d14a3a,#a32a20);border-color:#e0675a}
 button.gold{background:linear-gradient(180deg,#f3dfa6,#c9a24b);color:#1a1410;border-color:#f3dfa6}
 button:disabled{opacity:.35}
 .row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
-.or{text-align:center;color:var(--dim);font-size:13px;margin:4px 0}
-.big{font-family:var(--sans);font-weight:900;font-size:40px;letter-spacing:.25em;text-align:center;color:var(--gl2);margin:6px 0}
+.seg{display:flex;gap:6px}.seg button{padding:9px 0;font-size:14px;font-weight:700}.seg button.on{background:var(--gl2);color:#1a1410;border-color:var(--gl2)}
+.or{text-align:center;color:var(--dim);font-size:13px}
+.big{font-family:var(--sans);font-weight:900;font-size:40px;letter-spacing:.25em;text-align:center;color:var(--gl2)}
 .note{font-size:14px;color:var(--mist);line-height:1.7;text-align:center}
-.seat{display:flex;flex-direction:column;align-items:center;gap:8px}
-.who{font-size:14px;font-weight:700;color:var(--mist);letter-spacing:.06em;display:flex;gap:10px;align-items:center}
-.chips{font-family:var(--num);font-size:24px;color:var(--gl2);font-weight:700}
-.hand{display:flex;gap:10px;justify-content:center;min-height:126px}
-.cd{width:84px;aspect-ratio:2/3;border-radius:10px;position:relative;overflow:hidden;background:#140f18;border:1px solid #6b5a3a;box-shadow:0 6px 16px #000a}
+.seats{display:flex;flex-direction:column;gap:6px}
+.seat{display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid var(--line);border-radius:12px;background:#0f0c14}
+.seat b{flex:1;min-width:0;font-size:15px}.seat small{color:var(--dim);font-size:12.5px}.seat button{width:auto;padding:6px 10px;font-size:12px}
+.opps{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px}
+.op{border:1px solid var(--line);border-radius:12px;padding:8px;background:#120e17;display:flex;flex-direction:column;align-items:center;gap:5px;position:relative}
+.op.turn{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok),0 0 14px #8ff0d655}
+.op.fold{opacity:.45}.op.out{opacity:.25}.op.win{border-color:var(--gl2);box-shadow:0 0 16px #f3dfa688}
+.op .nm{font-size:13px;font-weight:700;color:var(--mist);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.op .ch{font-family:var(--num);font-size:20px;color:var(--gl2);line-height:1}
+.op .ls{font-size:12px;color:var(--dim);min-height:16px;text-align:center}
+.op .mini{display:flex;gap:4px}
+.op .ev{font-family:var(--ser);font-size:14px;color:var(--gl2)}
+.hand{display:flex;gap:10px;justify-content:center}
+.cd{width:84px;aspect-ratio:2/3;border-radius:10px;position:relative;overflow:hidden;background:#140f18;border:1px solid #6b5a3a;box-shadow:0 6px 16px #000a;flex:none}
+.cd.s{width:40px;border-radius:6px}
 .cd img{width:100%;height:100%;object-fit:cover;display:block}
 .cd.back{background:repeating-linear-gradient(45deg,#7a1d16 0 6px,#8f241b 6px 12px);border-color:#c9a24b}
 .cd.back::after{content:"冥";position:absolute;inset:0;margin:auto;width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3c4,#d8b46a 60%,#9a7028);color:#3a0d08;font-weight:900;display:flex;align-items:center;justify-content:center;font-family:var(--ser)}
+.cd.s.back::after{width:20px;height:20px;font-size:11px}
 .cd .lab{position:absolute;left:0;right:0;bottom:0;padding:14px 0 5px;text-align:center;font-size:11.5px;font-weight:700;background:linear-gradient(transparent,#08070aee);color:var(--mist)}
+.cd.s .lab{display:none}
 .cd.kw{box-shadow:0 0 0 2px #f3d27a,0 0 16px #f3d27a99}.cd.kw .lab{color:var(--gl2)}
 .cd.kw .sl{position:absolute;right:5px;top:5px;width:28px;height:28px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3c4,#f0c860 45%,#a8781e);color:#3a0d08;font-weight:900;display:flex;align-items:center;justify-content:center;font-family:var(--ser);box-shadow:0 0 8px #f3d27a}
+.cd.s.kw .sl{width:16px;height:16px;font-size:10px;right:2px;top:2px}
 .cd.pi img{filter:saturate(.25) brightness(.62)}
 .cd .tg{position:absolute;left:5px;top:5px;font-size:11px;font-weight:900;padding:1px 5px;border-radius:3px;background:#0a080dcc;border:1px solid #6b6252;color:var(--mist)}
-.cd.yl .tg{color:var(--gl2);border-color:#c9a24b}
-.cd.kw .tg{color:#1a1410;background:linear-gradient(100deg,#f3dfa6,#d8b46a);border-color:#f3dfa6}
+.cd.s .tg{font-size:9px;left:2px;top:auto;bottom:2px;padding:0 3px}
+.cd.yl .tg{color:var(--gl2);border-color:#c9a24b}.cd.kw .tg{color:#1a1410;background:linear-gradient(100deg,#f3dfa6,#d8b46a);border-color:#f3dfa6}
 .pot{display:flex;justify-content:center;align-items:center;gap:10px;padding:8px 18px;border:1px solid var(--line);border-radius:999px;margin:0 auto;font-size:15px;color:var(--mist)}
 .pot b{font-family:var(--num);font-size:26px;color:var(--gl2)}
-.ev{font-family:var(--ser);font-size:20px;color:var(--gl2);text-align:center;min-height:26px}
-.turn{font-size:15px;text-align:center;font-weight:700;min-height:22px}
-.turn.me{color:#8ff0d6}.turn.op{color:var(--mist)}
+.mine{display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px;border-radius:16px;border:1px solid transparent}
+.mine.turn{border-color:var(--ok);box-shadow:0 0 18px #8ff0d633}
+.mine .ev{font-family:var(--ser);font-size:20px;color:var(--gl2);min-height:26px}
+.who{font-size:14px;font-weight:700;color:var(--mist);display:flex;gap:10px;align-items:center}
+.chips{font-family:var(--num);font-size:24px;color:var(--gl2);font-weight:700}
+.turnL{font-size:15px;text-align:center;font-weight:700;min-height:22px}
+.turnL.me{color:var(--ok)}.turnL.op{color:var(--mist)}
 .log{font-size:13px;color:var(--dim);line-height:1.7;text-align:center}
-.res{font-family:var(--ser);font-size:22px;text-align:center;font-weight:700}
-.res.w{color:#8ff0d6}.res.l{color:#ff8a7a}
+.res{font-family:var(--ser);font-size:21px;text-align:center;font-weight:700;min-height:28px}
+.res.w{color:var(--ok)}.res.l{color:var(--bad)}
 .share{font-size:13px;color:var(--dim);text-align:center;word-break:break-all}
-.err{color:#ff8a7a;font-size:14px;text-align:center;min-height:18px}
+.err{color:var(--bad);font-size:14px;text-align:center;min-height:18px}
 [hidden]{display:none!important}
 </style></head><body><div class="wrap">
-<header><h1>저승<b>화투</b> · 맞짱</h1><a href="/hwatu/">← 차사랑 하기</a></header>
+<header><h1>저승<b>화투</b> · 판방</h1><a href="/hwatu/">← 차사랑 1:1</a></header>
 
-<section id="lobby" class="card" style="display:flex;flex-direction:column;gap:12px">
- <div><label for="nm">내 이름 (방에서 보일 이름)</label><input id="nm" maxlength="10" placeholder="산 자"></div>
- <button class="pri" id="mk">방 만들고 친구 부르기</button>
- <div class="or">— 또는 받은 코드로 —</div>
- <div class="row"><input id="cc" class="code" maxlength="5" placeholder="코드"><button id="jn" style="flex:.6">들어가기</button></div>
- <div class="note">노잣돈은 안 겁니다. 방 안에서 각자 패 200개로 시작해<br>먼저 바닥나는 쪽이 지는 1:1 섯다입니다.</div>
+<section id="lobby" style="display:flex;flex-direction:column;gap:12px">
+ <div class="card">
+  <div><label for="nm">내 이름</label><input id="nm" maxlength="10" placeholder="산 자"></div>
+ </div>
+ <div class="card"><h2>🤖 컴퓨터 여럿이랑 바로</h2>
+  <div><label>컴퓨터 몇 명</label><div class="seg" id="segAi"><button data-v="1">1</button><button data-v="2" class="on">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button></div></div>
+  <div><label>컴퓨터 성격</label><div class="seg" id="segLv"><button data-v="1">순둥</button><button data-v="2" class="on">보통</button><button data-v="3">독함</button></div></div>
+  <button class="gold" id="goAi">바로 한 판</button>
+ </div>
+ <div class="card"><h2>👥 사람들이랑 (모자라면 컴퓨터로 채움)</h2>
+  <div><label>최대 인원</label><div class="seg" id="segCap"><button data-v="2">2</button><button data-v="3">3</button><button data-v="4" class="on">4</button><button data-v="5">5</button><button data-v="6">6</button></div></div>
+  <button class="pri" id="mk">방 만들고 초대하기</button>
+  <div class="or">— 또는 받은 코드로 —</div>
+  <div class="row"><input id="cc" class="code" maxlength="5" placeholder="코드"><button id="jn" style="flex:.6">들어가기</button></div>
+ </div>
+ <div class="note">노잣돈은 안 겁니다. 판방 안에서 각자 패 200개로 시작해<br>마지막까지 남는 사람이 이기는 섯다입니다.</div>
  <div class="err" id="e1"></div>
 </section>
 
 <section id="wait" class="card" hidden>
- <div class="note">이 코드를 친구에게 보내세요</div>
+ <div class="note">방 코드 — 친구에게 보내세요</div>
  <div class="big" id="wc">-----</div>
  <div class="row"><button class="gold" id="sh">링크 보내기</button><button id="cp">링크 복사</button></div>
  <div class="share" id="sl"></div>
- <div class="note" style="margin-top:10px">친구가 들어오면 알림이 갑니다. 이 화면을 나가도 됩니다.</div>
- <button id="np" hidden>🔔 알림 켜기</button>
+ <button id="np" hidden>🔔 알림 켜기 (친구 들어오면 알려줌)</button>
+ <h2 id="cnt">자리</h2>
+ <div class="seats" id="seats"></div>
+ <div id="hostBox" style="display:flex;flex-direction:column;gap:8px">
+  <div class="row"><button id="ai1">+ 컴퓨터(순둥)</button><button id="ai2">+ 컴퓨터(보통)</button><button id="ai3">+ 컴퓨터(독함)</button></div>
+  <button class="pri" id="st">이 인원으로 시작</button>
+ </div>
+ <div class="note" id="gw" hidden>방장이 시작하길 기다리는 중…</div>
+ <div class="err" id="e3"></div>
 </section>
 
 <section id="table" hidden style="display:flex;flex-direction:column;gap:12px">
- <div class="seat"><div class="who"><span id="on">상대</span><span class="chips" id="oc">200</span></div><div class="hand" id="oh"></div><div class="ev" id="oe"></div></div>
+ <div class="opps" id="opps"></div>
  <div class="pot">판돈 <b id="pt">0</b></div>
- <div class="seat"><div class="hand" id="mh"></div><div class="ev" id="me"></div><div class="who"><span id="mn">나</span><span class="chips" id="mc">200</span></div></div>
  <div class="res" id="rs"></div>
- <div class="turn" id="tn"></div>
+ <div class="mine" id="mine"><div class="hand" id="mh"></div><div class="ev" id="me"></div><div class="who"><span id="mn">나</span><span class="chips" id="mc">200</span></div></div>
+ <div class="turnL" id="tn"></div>
  <div class="row" id="betbar"><button id="bd">다이</button><button class="pri" id="bc">체크</button><button class="gold" id="br">따당</button></div>
- <button class="pri" id="rd" hidden>시작</button>
+ <button class="pri" id="rd" hidden>다음 판</button>
  <div class="err" id="e2"></div>
  <div class="log" id="lg"></div>
- <div class="share">방 코드 <b id="tc"></b></div>
+ <div class="share">방 코드 <b id="tc"></b> · <a href="#" id="leave" style="color:var(--dim)">나가기</a></div>
 </section>
 </div>
 <script>
 const MON=['송학','매조','벚꽃','흑싸리','난초','모란','홍싸리','공산','국화','단풍'],KW=[1,3,8];
 const $=id=>document.getElementById(id);
 const LS={get(k,d){try{const v=localStorage.getItem(k);return v===null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let CODE=null,TOK=null,V=null,busy=false,timer=null;
 $('nm').value=LS.get('hd_name','');
-function card(c){if(!c)return '<div class="cd back"></div>';const k=c.s&&KW.includes(c.m),kind=k?'kw':c.s?'yl':'pi';
- return '<div class="cd '+kind+'"><img src="/hwatu/img/c'+c.m+'.webp" alt="">'+(k?'<span class="sl">光</span>':'')+'<span class="tg">'+(k?'광':c.s?'열끗':'피')+'</span><div class="lab">'+c.m+'월 '+MON[c.m-1]+'</div></div>'}
-async function api(path,body){const r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});let j={};try{j=await r.json()}catch(e){}if(!r.ok&&!j.err)j.err='연결이 잠깐 끊겼다';return j}
+document.querySelectorAll('.seg').forEach(g=>g.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;g.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))}));
+const segv=id=>+document.querySelector('#'+id+' .on').dataset.v;
+function card(c,sm){const s=sm?' s':'';if(!c)return '<div class="cd back'+s+'"></div>';const k=c.s&&KW.includes(c.m),kind=k?'kw':c.s?'yl':'pi';
+ return '<div class="cd '+kind+s+'"><img src="/hwatu/img/c'+c.m+'.webp" alt="">'+(k?'<span class="sl">光</span>':'')+'<span class="tg">'+(k?'광':c.s?'열끗':'피')+'</span><div class="lab">'+c.m+'월 '+MON[c.m-1]+'</div></div>'}
+async function api(path,body){try{const r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});let j={};try{j=await r.json()}catch(e){}if(!r.ok&&!j.err)j.err='연결이 잠깐 끊겼다';return j}catch(e){return{ok:false,err:'연결이 잠깐 끊겼다'}}}
 function link(){return location.origin+'/hwatu/duel.html?r='+CODE}
+const myName=()=>{const n=$('nm').value.trim()||'산 자';LS.set('hd_name',n);return n};
 function enter(code,tok,v){CODE=code;TOK=tok;LS.set('hd_t_'+code,tok);history.replaceState(null,'','/hwatu/duel.html?r='+code);render(v);poll();subPush()}
-// ── 알림: 웹 푸시(안드로이드·PC 크롬) + 화면 켜져 있을 땐 소리·진동 ──
+// 알림: 웹 푸시(안드로이드·PC 크롬) + 화면 켜져 있을 땐 소리·진동
 let SWR=null;try{if('serviceWorker' in navigator)navigator.serviceWorker.register('/hwatu/sw.js').then(r=>SWR=r).catch(()=>{})}catch(e){}
 function askPerm(){try{if(window.Notification&&Notification.permission==='default')return Notification.requestPermission()}catch(e){}return Promise.resolve()}
 async function subPush(){try{if(!SWR||!window.PushManager||!window.Notification||Notification.permission!=='granted')return;
@@ -108,33 +148,53 @@ async function subPush(){try{if(!SWR||!window.PushManager||!window.Notification|
  await api('/api/hwatu/room/'+CODE+'/sub',{t:TOK,sub:s.toJSON()})}catch(e){}}
 let AC=null;function ding(){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();const t=AC.currentTime;[880,1320].forEach((f,i)=>{const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f;g.gain.setValueAtTime(.0001,t+i*.16);g.gain.exponentialRampToValueAtTime(.25,t+i*.16+.02);g.gain.exponentialRampToValueAtTime(.0001,t+i*.16+.3);o.connect(g).connect(AC.destination);o.start(t+i*.16);o.stop(t+i*.16+.32)})}catch(e){}try{navigator.vibrate&&navigator.vibrate([150,80,150])}catch(e){}}
 let T0=document.title,blink=null;function flag(msg){ding();if(document.hidden){clearInterval(blink);let on=0;blink=setInterval(()=>{document.title=(on^=1)?'🔔 '+msg:T0},900)}}
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){clearInterval(blink);document.title=T0}});
-$('mk').onclick=async()=>{await askPerm();LS.set('hd_name',$('nm').value.trim());$('e1').textContent='';const j=await api('/api/hwatu/room/new',{name:$('nm').value.trim()||'산 자'});if(!j.ok)return $('e1').textContent=j.err||'실패';enter(j.code,j.tok,j.v)};
-async function join(code){await askPerm();LS.set('hd_name',$('nm').value.trim());$('e1').textContent='';const j=await api('/api/hwatu/room/'+code+'/join',{name:$('nm').value.trim()||'산 자'});if(!j.ok)return $('e1').textContent=j.err||'실패';enter(j.code,j.tok,j.v)}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){clearInterval(blink);document.title=T0;poll()}});
+
+$('goAi').onclick=async()=>{$('e1').textContent='';const j=await api('/api/hwatu/room/new',{name:myName(),cap:segv('segAi')+1,ai:segv('segAi'),lv:segv('segLv'),go:1});if(!j.ok)return $('e1').textContent=j.err||'실패';enter(j.code,j.tok,j.v)};
+$('mk').onclick=async()=>{await askPerm();$('e1').textContent='';const j=await api('/api/hwatu/room/new',{name:myName(),cap:segv('segCap')});if(!j.ok)return $('e1').textContent=j.err||'실패';enter(j.code,j.tok,j.v)};
+async function join(code){await askPerm();$('e1').textContent='';const j=await api('/api/hwatu/room/'+code+'/join',{name:myName()});if(!j.ok)return $('e1').textContent=j.err||'실패';enter(j.code,j.tok,j.v)}
 $('jn').onclick=()=>{const c=$('cc').value.trim().toUpperCase();if(c.length<4)return $('e1').textContent='코드 5자리를 넣어라';join(c)};
-$('sh').onclick=async()=>{const u=link(),t='저승화투 맞짱 뜨자. 코드 '+CODE;try{if(navigator.share){await navigator.share({title:'저승화투 맞짱',text:t,url:u});return}}catch(e){}copy(u)};
+$('sh').onclick=async()=>{const u=link(),t='저승화투 판방 — 섯다 한 판 하자. 코드 '+CODE;try{if(navigator.share){await navigator.share({title:'저승화투 판방',text:t,url:u});return}}catch(e){}copy(u)};
 $('cp').onclick=()=>copy(link());
 $('np').onclick=async()=>{await askPerm();await subPush();if(V)render(V)};
-function copy(u){const ok=()=>{$('sl').textContent='복사됨: '+u};try{navigator.clipboard.writeText(u).then(ok,()=>{$('sl').textContent=u})}catch(e){$('sl').textContent=u}}
-async function act(a){if(busy)return;busy=true;$('e2').textContent='';const j=await api('/api/hwatu/room/'+CODE+'/act',{t:TOK,a});busy=false;if(j.v)render(j.v);if(!j.ok)$('e2').textContent=j.err||''}
+function copy(u){try{navigator.clipboard.writeText(u).then(()=>$('sl').textContent='복사됨: '+u,()=>$('sl').textContent=u)}catch(e){$('sl').textContent=u}}
+async function act(a,x){if(busy)return;busy=true;$('e2').textContent=$('e3').textContent='';const j=await api('/api/hwatu/room/'+CODE+'/act',Object.assign({t:TOK,a},x||{}));busy=false;if(j.v)render(j.v);if(!j.ok){$('e2').textContent=$('e3').textContent=j.err||''}}
 $('bd').onclick=()=>act('die');$('bc').onclick=()=>act('call');$('br').onclick=()=>act('raise');$('rd').onclick=()=>act('ready');
-async function poll(){clearTimeout(timer);if(!CODE)return;if(!document.hidden&&!busy){const j=await api('/api/hwatu/room/'+CODE+'?t='+encodeURIComponent(TOK));if(j.ok)render(j.v);else if(j.err&&/없는|아니다/.test(j.err)){$('e2').textContent=j.err}}
- timer=setTimeout(poll,V&&V.phase==='bet'&&V.turn!==V.me?1000:1500)}
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
-let PV=null;function render(v){const pv=PV;PV=v;V=v;if(pv){if(!pv.opp&&v.opp)flag(v.opp.name+' 입장!');else if(v.phase==='bet'&&v.turn===v.me&&!(pv.phase==='bet'&&pv.turn===pv.me))flag('내 차례');}$('lobby').hidden=true;const two=!!v.opp;$('wait').hidden=two;$('table').hidden=!two;
- if(!two){$('wc').textContent=v.code;$('sl').textContent=link();$('np').hidden=!(window.Notification&&Notification.permission!=='granted');return}
- $('tc').textContent=v.code;$('on').textContent=v.opp.name;$('oc').textContent=v.opp.chips;$('mn').textContent=v.you.name+' (나)';$('mc').textContent=v.you.chips;$('pt').textContent=(v.phase!=='bet'&&v.res&&v.res.pot)?v.res.pot:v.pot;
- const playing=v.phase==='bet';const hasHand=v.you.hand&&v.you.hand.length;
- $('mh').innerHTML=hasHand?v.you.hand.map(card).join(''):'';$('me').textContent=hasHand&&v.you.eval?v.you.eval.n:'';
- $('oh').innerHTML=v.opp.hand?v.opp.hand.map(card).join(''):(v.opp.n?card(null)+card(null):'');
- const r=v.res;$('oe').textContent=r&&r.theirs?r.theirs.n:'';
+$('ai1').onclick=()=>act('addai',{lv:1});$('ai2').onclick=()=>act('addai',{lv:2});$('ai3').onclick=()=>act('addai',{lv:3});$('st').onclick=()=>act('start');
+$('seats').addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(b)act('kick',{i:+b.dataset.k})});
+$('leave').onclick=e=>{e.preventDefault();clearTimeout(timer);CODE=TOK=V=null;PV=null;history.replaceState(null,'','/hwatu/duel.html');$('lobby').hidden=false;$('wait').hidden=$('table').hidden=true};
+async function poll(){clearTimeout(timer);if(!CODE)return;if(!document.hidden&&!busy){const j=await api('/api/hwatu/room/'+CODE+'?t='+encodeURIComponent(TOK));if(j.ok)render(j.v);else if(j.err&&/없는|아니다|옛날/.test(j.err)){$('e2').textContent=$('e3').textContent=j.err}}
+ if(CODE)timer=setTimeout(poll,document.hidden?4000:(V&&V.phase==='bet'?900:1500))}
+let PV=null;
+function render(v){const pv=PV;PV=v;V=v;$('lobby').hidden=true;
+ const P=v.players,me=P[v.me];
+ if(pv){if(pv.players.length<P.length&&v.phase==='wait')flag(P[P.length-1].name+' 입장!');else if(v.phase==='bet'&&v.turn===v.me&&!(pv.phase==='bet'&&pv.turn===pv.me))flag('내 차례')}
+ const waiting=!v.started;$('wait').hidden=!waiting;$('table').hidden=waiting;
+ if(waiting){$('wc').textContent=v.code;$('sl').textContent=link();$('np').hidden=!(window.Notification&&Notification.permission!=='granted');
+  $('cnt').textContent='자리 '+P.length+' / '+v.cap;
+  $('seats').innerHTML=P.map((p,i)=>'<div class="seat"><span>'+(p.ai?'🤖':'👤')+'</span><b>'+esc(p.name)+(i===v.me?' (나)':'')+(i===0?' · 방장':'')+'</b><small>'+(p.ai?['','순둥','보통','독함'][p.ai]:'')+'</small>'+(v.host&&i>0?'<button data-k="'+i+'">빼기</button>':'')+'</div>').join('')+
+   Array.from({length:v.cap-P.length},()=>'<div class="seat" style="opacity:.45"><span>⌛</span><b>빈자리</b><small>친구 or 컴퓨터</small></div>').join('');
+  $('hostBox').hidden=!v.host;$('gw').hidden=v.host;const full=P.length>=v.cap;['ai1','ai2','ai3'].forEach(id=>$(id).disabled=full);$('st').disabled=P.length<2;
+  $('st').textContent=P.length<2?'혼자는 못 한다 — 컴퓨터를 앉혀라':'이 인원('+P.length+'명)으로 시작';return}
+ $('tc').textContent=v.code;const r=v.res,show=v.phase!=='bet';const winners=(r&&r.win)||[];
+ $('opps').innerHTML=P.map((p,i)=>i===v.me?'':'<div class="op'+(v.phase==='bet'&&v.turn===i?' turn':'')+(p.fold?' fold':'')+(p.out?' out':'')+(show&&winners.includes(i)?' win':'')+'">'+
+   '<div class="nm">'+(p.ai?'🤖 ':'')+esc(p.name)+(v.dealer===i?' ·선':'')+'</div><div class="ch">'+p.chips+'</div>'+
+   '<div class="mini">'+(p.hand?p.hand.map(c=>card(c,1)).join(''):(p.n?card(null,1)+card(null,1):''))+'</div>'+
+   (p.ev&&show?'<div class="ev">'+esc(p.ev)+'</div>':'')+'<div class="ls">'+(p.out?'탈락':esc(p.last||(v.phase==='bet'&&v.turn===i?'생각 중…':'')))+'</div></div>').join('');
+ $('pt').textContent=(show&&r&&r.pot)?r.pot:v.pot;
+ $('mh').innerHTML=me.hand?me.hand.map(c=>card(c)).join(''):'';$('me').textContent=me.ev||'';$('mn').textContent=me.name+' (나)';$('mc').textContent=me.chips;
+ $('mine').className='mine'+(v.phase==='bet'&&v.turn===v.me?' turn':'');
  $('rs').className='res';$('rs').textContent='';
- if(r&&(v.phase==='show'||v.phase==='over')){if(r.redeal)$('rs').textContent='구사 — 판돈 그대로 다시';else if(r.win===-1)$('rs').textContent='비김 — 반씩 나눔';else{const w=r.iwin;$('rs').className='res '+(w?'w':'l');$('rs').textContent=(w?'이겼다 · 판돈 '+r.pot+' 가져감':'졌다 · 판돈 '+r.pot+' 넘어감')+(r.fold!==undefined?(w?' (상대 다이)':' (다이)'):'')}}
- if(v.phase==='over'){$('rs').textContent+=(v.you.chips>=v.ante?' · 최종 승리!':' · 패가 바닥났다')}
- const myTurn=playing&&v.turn===v.me;$('betbar').hidden=!playing;$('rd').hidden=playing;
- if(playing){$('tn').className='turn '+(myTurn?'me':'op');$('tn').textContent=myTurn?'내 차례'+(v.owe?' — '+v.owe+' 받아야 함':''):v.opp.name+' 생각 중…';
-  $('bd').disabled=$('bc').disabled=$('br').disabled=!myTurn;$('bc').textContent=v.owe?'콜 '+v.owe:'체크';$('br').disabled=!myTurn||v.raises>=v.maxr||v.you.chips<=v.owe}
- else{$('tn').className='turn';const mr=v.you.ready,or=v.opp.ready;$('rd').textContent=v.phase==='over'?'다시 한 판 (200씩)':(v.round?'다음 판':'시작');$('rd').disabled=mr;$('tn').textContent=mr?(or?'':v.opp.name+' 기다리는 중…'):(or?v.opp.name+' 준비됨 — 누르면 시작':'')}
- $('lg').innerHTML=(v.log||[]).slice(-4).map(x=>x.replace(/[<>&]/g,'')).join('<br>')}
-(function(){const h=((new URLSearchParams(location.search)).get('r')||location.hash.slice(1)).toUpperCase().replace(/[^A-Z0-9]/g,'');if(!h)return;const t=LS.get('hd_t_'+h,'');if(t){CODE=h;TOK=t;api('/api/hwatu/room/'+h+'?t='+encodeURIComponent(t)).then(j=>{if(j.ok){render(j.v);poll();subPush()}else{CODE=TOK=null;$('cc').value=h}})}else{$('cc').value=h;$('jn').focus()}})();
+ if(r&&show){if(r.redeal)$('rs').textContent='구사 — 판돈 들고 다시';else{const w=winners.includes(v.me);$('rs').className='res '+(w?'w':'l');
+  $('rs').textContent=w?(winners.length>1?'비김 — 판돈 나눔 ':'이겼다 · 판돈 '+r.pot+' 가져감'):(winners.map(i=>P[i].name).join('·')+' 가져감 ('+r.pot+')')}}
+ if(v.phase==='over'){const alive=P.filter(p=>!p.out);$('rs').className='res '+(alive.length&&alive[0]===me?'w':'l');$('rs').textContent=alive.length&&alive[0]===me?'🏆 최종 승리!':'승부 끝 — '+(alive[0]?alive[0].name+' 최종 승리':'')}
+ const playing=v.phase==='bet',myTurn=playing&&v.turn===v.me;$('betbar').hidden=!playing||me.out||me.fold;$('rd').hidden=playing||me.out&&v.phase!=='over';
+ if(playing){$('tn').className='turnL '+(myTurn?'me':'op');$('tn').textContent=me.fold?'다이 — 이번 판 구경':(myTurn?'내 차례'+(v.owe?' — '+v.owe+' 받아야 함':'')+' · '+v.left+'초':(P[v.turn]?P[v.turn].name+' 차례…':''));
+  $('bd').disabled=$('bc').disabled=$('br').disabled=!myTurn;$('bc').textContent=v.owe?(me.chips<=v.owe?'올인 '+me.chips:'콜 '+v.owe):'체크';$('br').disabled=!myTurn||v.raises>=v.maxr||me.chips<=v.owe}
+ else{$('tn').className='turnL';const notReady=P.filter(p=>!p.ready&&!p.out&&!p.ai).map(p=>p.name);
+  if(v.phase==='over'){$('rd').textContent=v.host?'다시 한 판 (200씩)':'방장이 새 판을 열면 시작';$('rd').disabled=!v.host;$('tn').textContent=''}
+  else{$('rd').textContent=me.ready?'기다리는 중…':'다음 판';$('rd').disabled=me.ready||me.out;$('tn').textContent=notReady.length?notReady.join('·')+' 준비 기다림 ('+v.left+'초 뒤 자동)':''}}
+ $('lg').innerHTML=(v.log||[]).slice(-4).map(esc).join('<br>')}
+(function(){const h=((new URLSearchParams(location.search)).get('r')||location.hash.slice(1)).toUpperCase().replace(/[^A-Z0-9]/g,'');if(!h)return;const t=LS.get('hd_t_'+h,'');
+ if(t){CODE=h;TOK=t;api('/api/hwatu/room/'+h+'?t='+encodeURIComponent(t)).then(j=>{if(j.ok){render(j.v);poll();subPush()}else{CODE=TOK=null;$('cc').value=h;$('e1').textContent=j.err||''}})}else{$('cc').value=h;$('jn').focus()}})();
 </script></body></html>
