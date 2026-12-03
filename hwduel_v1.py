@@ -1,5 +1,5 @@
-# 저승화투 친구 대결(섯다 1:1) — 방 상태는 Postgres(DATABASE_URL), 서버가 패를 돌리고 숨긴다.
-# 노잣돈(앱 재화)은 안 건다 — 방 안에서만 쓰는 '판돈 패' 200개로 승패만 가린다.
+# 저승 판방 — 화투(섯다 2~6인) · 마작(같은 판 속도 대결 2~6인). 사람+컴퓨터 섞어서.
+# 방 상태는 Postgres(DATABASE_URL) hw_rooms. 패는 서버가 돌리고 숨긴다. 노잣돈(앱 재화)은 안 건다.
 import os, json, random, secrets, time
 from flask import Blueprint, request, jsonify
 
@@ -8,6 +8,10 @@ _READY = [False]
 START, ANTE, MAXR = 200, 10, 2
 KW = (1, 3, 8)
 ALPH = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+AI_NAMES = ["저승차사", "염라 졸개", "도깨비", "구미호", "처녀귀신", "달걀귀신", "저승사자 막내", "무당귀신"]
+AI_LV = {1: "순둥", 2: "보통", 3: "독함"}
+TURN_SEC, READY_SEC, AI_THINK = 45, 25, 1.2
+RNG = random.SystemRandom()
 
 
 def _cn():
@@ -22,7 +26,7 @@ def _cn():
     return cn
 
 
-# ── 족보(클라이언트 evalHand/judge 와 같은 규칙) ──
+# ── 섯다 족보 (클라이언트 evalHand/judge 와 같은 규칙) ──
 def ev(a, b):
     x, y = sorted([a["m"], b["m"]])
     k = lambda c: c["s"] and c["m"] in KW
@@ -41,7 +45,7 @@ def ev(a, b):
     return {"r": 100 + g, "n": "갑오" if g == 9 else "망통" if g == 0 else f"{g}끗"}
 
 
-def judge(p, c):
+def judge2(p, c):  # 1:1 (테스트·호환용)
     def sp(h, o):
         if h.get("sp") == "ttang" and 801 <= o["r"] <= 809: return 1
         if h.get("sp") == "amhaeng" and o["r"] in (950, 940): return 1
@@ -52,113 +56,282 @@ def judge(p, c):
     return 1 if p["r"] > c["r"] else -1 if p["r"] < c["r"] else 0
 
 
-# ── 상태 ──
-def _new_player(name):
-    return {"tok": secrets.token_urlsafe(12), "name": (name or "산 자")[:10], "chips": START,
-            "hand": [], "in": 0, "ready": False}
+def judge_n(hs):
+    """hs: {idx: eval}. 반환 ("redeal", None) 또는 ("win", [idx...])"""
+    ids = list(hs)
+    gusa = [i for i in ids if hs[i].get("sp") == "gusa"]
+    if gusa:
+        others = [hs[i]["r"] for i in ids if i not in gusa]
+        if not others or max(others) < 800: return "redeal", None
+    top = max(hs[i]["r"] for i in ids)
+    if 801 <= top <= 809:
+        t = [i for i in ids if hs[i].get("sp") == "ttang"]
+        if t: return "win", t
+    if top in (950, 940):
+        t = [i for i in ids if hs[i].get("sp") == "amhaeng"]
+        if t: return "win", t
+    return "win", [i for i in ids if hs[i]["r"] == top]
 
 
-def _deal(st, carry=0):
+def strength(h):
+    r = h["r"]
+    if r >= 940: return 1.0
+    if r >= 801: return 0.80 + (r - 800) * 0.015
+    if r >= 710: return 0.62 + (r - 710) / 50 * 0.12
+    if h.get("sp") in ("ttang", "amhaeng"): return 0.45
+    if h.get("sp") == "gusa": return 0.5
+    return (r - 100) / 9 * 0.58
+
+
+# ── 공통 ──
+def _player(name, ai=0):
+    return {"tok": "" if ai else secrets.token_urlsafe(12), "name": (name or "산 자")[:10], "ai": ai,
+            "chips": START, "hand": [], "in": 0, "fold": False, "out": False, "ready": bool(ai),
+            "last": "", "prog": 0.0, "done": None, "seen": time.time()}
+
+
+def _ai_name(st):
+    used = {p["name"] for p in st["p"]}
+    for n in AI_NAMES:
+        if n not in used: return n
+    return "귀신" + str(len(st["p"]))
+
+
+def _log(st, s):
+    st["log"] = (st.get("log") or [])[-8:] + [s]
+
+
+# ── 섯다 진행 ──
+def _alive(st):  # 판에 낀 사람(다이 안 함)
+    return [i for i, p in enumerate(st["p"]) if not p["out"] and not p["fold"]]
+
+
+def _next_from(st, i, cand):
+    n = len(st["p"])
+    for k in range(1, n + 1):
+        j = (i + k) % n
+        if j in cand: return j
+    return None
+
+
+def _deal(st):
     d = [{"m": m, "s": s} for m in range(1, 11) for s in (1, 0)]
-    random.SystemRandom().shuffle(d)
-    st["pot"] = carry
-    for i, p in enumerate(st["p"]):
-        p["hand"] = [d[i * 2], d[i * 2 + 1]]
+    RNG.shuffle(d)
+    st["pot"] = st.get("carry", 0); st["carry"] = 0
+    k = 0
+    for p in st["p"]:
+        p["fold"] = False; p["in"] = 0; p["last"] = ""; p["hand"] = []
+        if p["out"]: continue
+        p["hand"] = [d[k], d[k + 1]]; k += 2
         a = min(ANTE, p["chips"]); p["chips"] -= a; st["pot"] += a
-        p["in"] = 0; p["ready"] = False
-    st["phase"] = "bet"; st["raises"] = 0; st["acted"] = []
-    st["turn"] = 1 - st["dealer"]
-    st["round"] += 1; st["res"] = None
-    st["log"] = (st.get("log") or [])[-6:] + [f"{st['round']}번째 판 — 판돈 {st['pot']}"]
+        p["ready"] = bool(p["ai"])
+    st["phase"] = "bet"; st["raises"] = 0; st["cur"] = 0; st["res"] = None
+    st["round"] += 1
+    al = _alive(st)
+    st["need"] = [i for i in al if st["p"][i]["chips"] > 0]
+    st["turn"] = _next_from(st, st["dealer"], st["need"]) if st["need"] else None
+    st["t_last"] = time.time()
+    _log(st, f"{st['round']}번째 판 — {len(al)}명, 판돈 {st['pot']}")
+    if not st["need"]: _show(st)
 
 
-def _show(st, folded=None):
-    P = st["p"]
-    if folded is not None:
-        w = 1 - folded
-        P[w]["chips"] += st["pot"]
-        st["res"] = {"win": w, "fold": folded, "pot": st["pot"]}
-        st["log"].append(f"{P[folded]['name']} 다이 → {P[w]['name']} +{st['pot']}")
+def _show(st):
+    P = st["p"]; al = _alive(st)
+    if len(al) == 1:
+        w = al[0]; P[w]["chips"] += st["pot"]
+        st["res"] = {"win": [w], "pot": st["pot"], "fold": True, "hands": {}}
+        _log(st, f"다 죽고 {P[w]['name']} 혼자 남아 +{st['pot']}")
     else:
-        h = [ev(*P[0]["hand"]), ev(*P[1]["hand"])]
-        j = judge(h[0], h[1])
-        if j == "redeal":
-            st["log"].append(f"구사! 판돈 {st['pot']} 그대로 다시 돌린다")
-            st["res"] = {"redeal": True, "h": h, "pot": st["pot"], "hands": [P[0]["hand"], P[1]["hand"]]}
-            st["phase"] = "show"; st["carry"] = st["pot"]; st["pot"] = 0
-            return
-        if j == 0:
-            half = st["pot"] // 2
-            P[0]["chips"] += half; P[1]["chips"] += st["pot"] - half
-            st["res"] = {"win": -1, "h": h, "pot": st["pot"]}
-            st["log"].append(f"비김 ({h[0]['n']} = {h[1]['n']}) — 반씩")
+        hs = {i: ev(*P[i]["hand"]) for i in al}
+        kind, ws = judge_n(hs)
+        hands = {str(i): {"hand": P[i]["hand"], "n": hs[i]["n"]} for i in al}
+        if kind == "redeal":
+            st["res"] = {"redeal": True, "pot": st["pot"], "hands": hands}
+            st["carry"] = st["pot"]; st["pot"] = 0
+            _log(st, f"구사! 판돈 {st['carry']} 들고 다시 돌린다")
         else:
-            w = 0 if j == 1 else 1
-            P[w]["chips"] += st["pot"]
-            st["res"] = {"win": w, "h": h, "pot": st["pot"]}
-            st["log"].append(f"{P[w]['name']} {h[w]['n']}로 +{st['pot']}")
-        st["res"]["hands"] = [P[0]["hand"], P[1]["hand"]]
-    st["carry"] = 0; st["pot"] = 0; st["phase"] = "show"
-    if any(p["chips"] < ANTE for p in P):
+            share = st["pot"] // len(ws)
+            for k, w in enumerate(ws): P[w]["chips"] += share + (st["pot"] - share * len(ws) if k == 0 else 0)
+            st["res"] = {"win": ws, "pot": st["pot"], "hands": hands}
+            _log(st, " · ".join(P[w]["name"] for w in ws) + f" {hs[ws[0]]['n']}로 +{st['pot'] // len(ws)}")
+    st["pot"] = 0; st["phase"] = "show"; st["turn"] = None; st["need"] = []
+    st["t_last"] = time.time()
+    for p in st["p"]:
+        if not p["out"] and p["chips"] < ANTE and not st.get("carry"):
+            p["out"] = True; _log(st, f"{p['name']} 패가 바닥났다 — 탈락")
+        p["ready"] = bool(p["ai"]) or p["out"]
+    if len([p for p in st["p"] if not p["out"]]) <= 1:
         st["phase"] = "over"
-        loser = 0 if P[0]["chips"] < ANTE else 1
-        st["log"].append(f"{P[loser]['name']} 패가 바닥났다 — 승부 끝")
+        w = [p["name"] for p in st["p"] if not p["out"]]
+        _log(st, (w[0] if w else "아무도") + " 최종 승리!")
 
 
-def _act(st, me, a):
-    P = st["p"]; o = 1 - me
-    if a == "ready":
-        if st["phase"] == "over":
-            for p in P: p["chips"] = START
-            st["phase"] = "show"; st["log"].append("새 승부 — 다시 200씩")
-        if st["phase"] not in ("show", "wait"): return "지금은 못 한다"
-        if len(P) < 2: return "상대가 아직 안 왔다"
-        P[me]["ready"] = True
-        if all(p["ready"] for p in P):
-            if st["round"] > 0: st["dealer"] = 1 - st["dealer"]
-            _deal(st, st.get("carry", 0))
-        return None
+def _sd_act(st, me, a):
+    P = st["p"]
     if st["phase"] != "bet": return "지금은 못 한다"
-    if st["turn"] != me: return "네 차례가 아니다"
-    owe = P[o]["in"] - P[me]["in"]
+    if st["turn"] != me: return "내 차례가 아니다"
+    p = P[me]; owe = st["cur"] - p["in"]
     if a == "die":
-        _show(st, folded=me); return None
-    if a == "call":
-        pay = min(owe, P[me]["chips"]); P[me]["chips"] -= pay; P[me]["in"] += pay; st["pot"] += pay
-        st["acted"].append(me)
-        if owe > 0 or len(set(st["acted"])) >= 2 or P[o]["chips"] == 0:
-            st["log"].append(f"{P[me]['name']} {'콜' if owe else '체크'} → 패 깐다")
-            _show(st); return None
-        st["log"].append(f"{P[me]['name']} 체크"); st["turn"] = o; return None
-    if a == "raise":
+        p["fold"] = True; p["last"] = "다이"
+    elif a == "call":
+        pay = min(owe, p["chips"]); p["chips"] -= pay; p["in"] += pay; st["pot"] += pay
+        p["last"] = ("콜" if owe else "체크") + (" (올인)" if p["chips"] == 0 and owe else "")
+    elif a == "raise":
         if st["raises"] >= MAXR: return "더는 못 올린다"
-        if P[me]["chips"] <= owe: return "패가 모자라다"
-        pay = min(owe + max(ANTE, st["pot"] + owe), P[me]["chips"])
-        P[me]["chips"] -= pay; P[me]["in"] += pay; st["pot"] += pay
-        st["raises"] += 1; st["acted"].append(me); st["turn"] = o
-        st["log"].append(f"{P[me]['name']} 따당! (+{pay})"); return None
+        if p["chips"] <= owe: return "패가 모자라다"
+        pay = min(owe + max(ANTE, st["pot"] + owe), p["chips"])
+        p["chips"] -= pay; p["in"] += pay; st["pot"] += pay; st["cur"] = max(st["cur"], p["in"])
+        st["raises"] += 1; p["last"] = f"따당 +{pay}"
+        st["need"] = [i for i in _alive(st) if i != me and P[i]["chips"] > 0]
+    else:
+        return "모르는 동작"
+    if me in st["need"]: st["need"].remove(me)
+    _log(st, f"{p['name']} {p['last']}")
+    st["t_last"] = time.time()
+    if len(_alive(st)) <= 1 or not st["need"]:
+        _show(st)
+    else:
+        st["turn"] = _next_from(st, me, st["need"])
+    return None
+
+
+def _sd_ready(st, me):
+    P = st["p"]
+    if st["phase"] == "over":
+        if me != 0: return "방장만 새 판을 연다"
+        for p in P: p.update({"chips": START, "out": False, "hand": [], "fold": False, "in": 0})
+        st["phase"] = "show"; st["carry"] = 0; _log(st, "새 승부 — 다시 200씩")
+    if st["phase"] not in ("show",): return "지금은 못 한다"
+    P[me]["ready"] = True
+    _maybe_deal(st)
+    return None
+
+
+def _maybe_deal(st):
+    if st["phase"] == "show" and all(p["ready"] or p["out"] for p in st["p"]):
+        live = [i for i, p in enumerate(st["p"]) if not p["out"]]
+        if st["round"] > 0 and live: st["dealer"] = _next_from(st, st["dealer"], live)
+        _deal(st)
+
+
+def _ai_move(st, i):
+    p = st["p"][i]; lv = p["ai"]
+    s = strength(ev(*p["hand"])) + RNG.uniform(-0.08, 0.08)
+    owe = st["cur"] - p["in"]
+    bluff = {1: 0.03, 2: 0.12, 3: 0.28}[lv]
+    fold_t = {1: 0.42, 2: 0.30, 3: 0.20}[lv]
+    raise_t = {1: 0.85, 2: 0.72, 3: 0.62}[lv]
+    can_raise = st["raises"] < MAXR and p["chips"] > owe
+    if can_raise and (s >= raise_t or RNG.random() < bluff): return "raise"
+    if owe > 0 and s < fold_t and RNG.random() < {1: 0.75, 2: 0.6, 3: 0.5}[lv]: return "die"
+    return "call"
+
+
+def _sd_tick(st):
+    """AI 차례·시간초과 처리. 바뀌었으면 True."""
+    now = time.time(); ch = False
+    for _ in range(8):
+        if st["phase"] == "bet" and st["turn"] is not None:
+            p = st["p"][st["turn"]]
+            if p["ai"] and now - st["t_last"] >= AI_THINK:
+                _sd_act(st, st["turn"], _ai_move(st, st["turn"])); st["t_last"] = now; ch = True
+                break  # 한 번에 한 수 — 사람이 보이게
+            if not p["ai"] and now - st["t_last"] >= TURN_SEC:
+                owe = st["cur"] - p["in"]
+                _sd_act(st, st["turn"], "die" if owe > 0 else "call"); p["last"] += " (시간초과)"; ch = True
+                continue
+        if st["phase"] == "show" and now - st["t_last"] >= READY_SEC:
+            for p in st["p"]: p["ready"] = True
+            _maybe_deal(st); ch = True; continue
+        break
+    return ch
+
+
+# ── 마작 속도 대결 ──
+MJ_LV = {1: 3, 2: 6, 3: 9}          # 판 크기 → 마작 층
+MJ_AI_SEC = {1: 100, 2: 70, 3: 45}  # 컴퓨터가 한 판 깨는 데 걸리는 대략 초
+
+
+def _mj_prog(st, p, now):
+    if not p["ai"]: return p["prog"]
+    if st["phase"] not in ("run", "over") or not st.get("t0"): return 0.0
+    el = now - st["t0"]
+    return max(0.0, min(1.0, el / p["fin"]))
+
+
+def _mj_tick(st):
+    if st["phase"] != "run": return False
+    now = time.time(); ch = False
+    for i, p in enumerate(st["p"]):
+        if p["ai"] and p["done"] is None and _mj_prog(st, p, now) >= 1:
+            p["done"] = round(p["fin"], 1); ch = True
+            _log(st, f"{p['name']} 완주 ({_fmt(p['done'])})")
+    if all(p["done"] is not None or (not p["ai"] and now - p.get("seen", now) > 120) for p in st["p"]):
+        st["phase"] = "over"; ch = True
+    return ch
+
+
+def _fmt(s):
+    s = int(s); return f"{s // 60}:{s % 60:02d}"
+
+
+def _mj_act(st, me, a, j):
+    P = st["p"]; p = P[me]
+    if a == "start":
+        if me != 0: return "방장만 시작한다"
+        if st["phase"] not in ("wait", "over"): return "이미 달리는 중"
+        if len(P) < 2: return "적어도 둘은 있어야 한다"
+        st["seed"] = RNG.randrange(1, 2 ** 31); st["t0"] = time.time() + 4
+        for q in P:
+            q.update(prog=0.0, done=None)
+            if q["ai"]: q["fin"] = MJ_AI_SEC[q["ai"]] * MJ_LV[st["size"]] / 6 * RNG.uniform(0.85, 1.2)
+        st["phase"] = "run"; st["round"] += 1
+        _log(st, f"{st['round']}번째 판 — 3·2·1 출발!"); return None
+    if a == "prog":
+        if st["phase"] != "run" or p["done"] is not None: return None
+        try: p["prog"] = max(p["prog"], min(1.0, float(j.get("v", 0))))
+        except Exception: pass
+        return None
+    if a == "done":
+        if st["phase"] != "run" or p["done"] is not None: return None
+        p["prog"] = 1.0; p["done"] = round(max(1, time.time() - st["t0"]), 1)
+        _log(st, f"{p['name']} 완주 ({_fmt(p['done'])})")
+        _mj_tick(st); return None
+    if a == "giveup":
+        if st["phase"] == "run" and p["done"] is None:
+            p["done"] = 9999; _log(st, f"{p['name']} 포기"); _mj_tick(st)
+        return None
     return "모르는 동작"
 
 
+# ── 화면에 줄 것 ──
 def _view(st, me):
-    P = st["p"]; o = 1 - me if len(P) > 1 else None
-    res = st.get("res")
-    show_opp = st["phase"] in ("show", "over") and res and "hands" in res
-    v = {"code": st["code"], "me": me, "phase": st["phase"], "pot": st["pot"], "round": st["round"],
-         "turn": st.get("turn"), "raises": st.get("raises", 0), "maxr": MAXR, "ante": ANTE,
-         "log": st.get("log", [])[-5:], "res": None,
-         "you": {"name": P[me]["name"], "chips": P[me]["chips"], "hand": P[me]["hand"], "in": P[me]["in"],
-                 "ready": P[me]["ready"], "eval": ev(*P[me]["hand"]) if P[me]["hand"] else None},
-         "opp": None}
-    if o is not None:
-        v["opp"] = {"name": P[o]["name"], "chips": P[o]["chips"], "in": P[o]["in"], "ready": P[o]["ready"],
-                    "n": len(P[o]["hand"]), "hand": P[o]["hand"] if show_opp else None}
-        v["owe"] = max(0, P[o]["in"] - P[me]["in"])
-    if res:
-        r = dict(res); r.pop("hands", None)
-        if "win" in r and r["win"] in (0, 1): r["iwin"] = (r["win"] == me)
-        if "h" in r: r["mine"] = r["h"][me]; r["theirs"] = r["h"][1 - me]; r.pop("h")
-        v["res"] = r
+    now = time.time(); P = st["p"]; kind = st["kind"]
+    v = {"code": st["code"], "kind": kind, "me": me, "host": me == 0, "cap": st["cap"], "phase": st["phase"],
+         "round": st["round"], "log": (st.get("log") or [])[-6:], "started": st.get("started", False)}
+    if kind == "sd":
+        res = st.get("res")
+        show = st["phase"] in ("show", "over") and res is not None
+        v.update(pot=st["pot"], turn=st.get("turn"), dealer=st.get("dealer", 0), maxr=MAXR, ante=ANTE,
+                 raises=st.get("raises", 0), cur=st.get("cur", 0),
+                 left=max(0, int((TURN_SEC if st["phase"] == "bet" else READY_SEC) - (now - st.get("t_last", now)))))
+        v["players"] = []
+        for i, p in enumerate(P):
+            q = {"i": i, "name": p["name"], "ai": p["ai"], "chips": p["chips"], "in": p["in"], "fold": p["fold"],
+                 "out": p["out"], "ready": p["ready"], "last": p["last"], "n": len(p["hand"])}
+            if i == me and p["hand"]:
+                q["hand"] = p["hand"]; q["ev"] = ev(*p["hand"])["n"]
+            elif show and str(i) in (res.get("hands") or {}):
+                q["hand"] = res["hands"][str(i)]["hand"]; q["ev"] = res["hands"][str(i)]["n"]
+            v["players"].append(q)
+        v["owe"] = max(0, st.get("cur", 0) - P[me]["in"])
+        if res:
+            v["res"] = {k: res[k] for k in ("win", "pot", "fold", "redeal") if k in res}
+    else:
+        v.update(size=st["size"], lv=MJ_LV[st["size"]], seed=st.get("seed"),
+                 t0=st.get("t0"), now=now)
+        v["players"] = [{"i": i, "name": p["name"], "ai": p["ai"],
+                         "prog": round(_mj_prog(st, p, now), 3), "done": p["done"]} for i, p in enumerate(P)]
     return v
 
 
@@ -173,22 +346,37 @@ def _save(cur, st):
 
 
 def _who(st, tok):
+    if not tok: return None
     for i, p in enumerate(st["p"]):
-        if secrets.compare_digest(p["tok"], tok or ""): return i
+        if p["tok"] and secrets.compare_digest(p["tok"], tok): return i
     return None
 
 
+def _tick(st):
+    return _sd_tick(st) if st["kind"] == "sd" else _mj_tick(st)
+
+
+# ── API ──
 @hd_bp.route("/api/hwatu/room/new", methods=["POST"])
 def room_new():
-    name = (request.get_json(silent=True) or {}).get("name")
-    p = _new_player(name)
+    j = request.get_json(silent=True) or {}
+    kind = "mj" if j.get("kind") == "mj" else "sd"
+    cap = max(2, min(6, int(j.get("cap") or 2)))
+    ai_n = max(0, min(cap - 1, int(j.get("ai") or 0)))
+    ai_lv = max(1, min(3, int(j.get("lv") or 2)))
+    p = _player(j.get("name"))
+    st = {"kind": kind, "cap": cap, "p": [p], "phase": "wait", "dealer": 0, "round": 0, "pot": 0, "carry": 0,
+          "log": [f"{p['name']} 방을 열었다"], "t_last": time.time(), "size": max(1, min(3, int(j.get("size") or 2)))}
+    for _ in range(ai_n):
+        st["p"].append(_player(_ai_name(st), ai=ai_lv))
+    if ai_n: _log(st, f"컴퓨터 {ai_n}명 착석 ({AI_LV[ai_lv]})")
     cn = _cn()
     try:
         with cn, cn.cursor() as cur:
             for _ in range(8):
-                code = "".join(random.SystemRandom().choice(ALPH) for _ in range(5))
-                st = {"code": code, "p": [p], "phase": "wait", "dealer": 0, "round": 0, "pot": 0,
-                      "carry": 0, "log": [f"{p['name']} 방을 열었다 — 친구를 불러라"], "t": time.time()}
+                code = "".join(RNG.choice(ALPH) for _ in range(5))
+                st["code"] = code
+                if j.get("go") and len(st["p"]) >= 2: _start(st)
                 cur.execute("INSERT INTO hw_rooms(code, st) VALUES(%s,%s) ON CONFLICT DO NOTHING RETURNING code",
                             (code, json.dumps(st, ensure_ascii=False)))
                 if cur.fetchone():
@@ -198,23 +386,35 @@ def room_new():
     return jsonify(ok=False, err="방을 못 만들었다"), 500
 
 
+def _start(st):
+    st["started"] = True
+    if st["kind"] == "sd":
+        st["phase"] = "show"
+        for p in st["p"]: p["ready"] = True
+        _maybe_deal(st)
+    else:
+        _mj_act(st, 0, "start", {})
+
+
 @hd_bp.route("/api/hwatu/room/<code>/join", methods=["POST"])
 def room_join(code):
     code = code.upper()[:8]
-    name = (request.get_json(silent=True) or {}).get("name")
+    j = request.get_json(silent=True) or {}
     cn = _cn()
     try:
         with cn, cn.cursor() as cur:
             st = _load(cur, code)
             if not st: return jsonify(ok=False, err="없는 방이다"), 404
-            if len(st["p"]) >= 2: return jsonify(ok=False, err="이미 둘이 앉았다"), 409
-            p = _new_player(name or "산 자2")
-            if p["name"] == st["p"][0]["name"]: p["name"] = (p["name"] + "2")[:10]
-            st["p"].append(p); st["log"].append(f"{p['name']} 입장 — 둘 다 '시작'을 누르면 패가 돈다")
-            p["seen"] = time.time()
+            if st.get("kind", "sd") == "sd" and "kind" not in st: return jsonify(ok=False, err="옛날 방이다 — 새로 열어라"), 410
+            if len(st["p"]) >= st["cap"]: return jsonify(ok=False, err="자리가 꽉 찼다"), 409
+            if st.get("started") and st["kind"] == "sd": return jsonify(ok=False, err="이미 판이 돌고 있다"), 409
+            p = _player(j.get("name") or f"산 자{len(st['p']) + 1}")
+            if p["name"] in {q["name"] for q in st["p"]}: p["name"] = (p["name"][:8] + str(len(st["p"]) + 1))
+            st["p"].append(p); _log(st, f"{p['name']} 입장 ({len(st['p'])}/{st['cap']})")
             _save(cur, st)
-            _notify(st, 0, "저승화투 · 친구 입장!", f"{p['name']} 님이 방({code})에 들어왔다. 지금 한 판!")
-            return jsonify(ok=True, code=code, tok=p["tok"], v=_view(st, 1))
+            me = len(st["p"]) - 1
+            _notify(st, 0, "저승 판방 · 친구 입장!", f"{p['name']} 님이 들어왔다 ({len(st['p'])}/{st['cap']}) — 시작을 누르세요")
+            return jsonify(ok=True, code=code, tok=p["tok"], v=_view(st, me))
     finally:
         cn.close()
 
@@ -225,12 +425,16 @@ def room_get(code):
     cn = _cn()
     try:
         with cn, cn.cursor() as cur:
-            st = _load(cur, code, lock=False)
+            st = _load(cur, code)
             if not st: return jsonify(ok=False, err="없는 방이다"), 404
+            if "kind" not in st: return jsonify(ok=False, err="옛날 방이다 — 새로 열어라"), 410
             me = _who(st, request.args.get("t"))
             if me is None: return jsonify(ok=False, err="이 방 사람이 아니다"), 403
-            cur.execute("UPDATE hw_rooms SET st = jsonb_set(st, %s, to_jsonb(%s::float)) WHERE code=%s",
-                        ("{p,%d,seen}" % me, time.time(), code))
+            before = (st["phase"], st.get("turn"))
+            st["p"][me]["seen"] = time.time()
+            _tick(st)
+            _save(cur, st)
+            _after(st, before, None)
             r = jsonify(ok=True, v=_view(st, me))
             r.headers["Cache-Control"] = "no-store"
             return r
@@ -247,25 +451,57 @@ def room_act(code):
         with cn, cn.cursor() as cur:
             st = _load(cur, code)
             if not st: return jsonify(ok=False, err="없는 방이다"), 404
+            if "kind" not in st: return jsonify(ok=False, err="옛날 방이다 — 새로 열어라"), 410
             me = _who(st, j.get("t"))
             if me is None: return jsonify(ok=False, err="이 방 사람이 아니다"), 403
-            ph0, tn0 = st.get("phase"), st.get("turn")
-            err = _act(st, me, j.get("a"))
-            if err: return jsonify(ok=False, err=err, v=_view(st, me))
+            a = j.get("a"); before = (st["phase"], st.get("turn"))
             st["p"][me]["seen"] = time.time()
+            err = None
+            if a == "addai":
+                if me != 0: err = "방장만 한다"
+                elif st.get("started") and st["kind"] == "sd": err = "판이 이미 돌고 있다"
+                elif len(st["p"]) >= st["cap"]: err = "자리가 꽉 찼다"
+                else:
+                    lv = max(1, min(3, int(j.get("lv") or 2)))
+                    st["p"].append(_player(_ai_name(st), ai=lv)); _log(st, f"컴퓨터 {st['p'][-1]['name']} 착석 ({AI_LV[lv]})")
+            elif a == "kick":
+                k = int(j.get("i") or -1)
+                if me != 0 or k <= 0 or k >= len(st["p"]) or (st.get("started") and st["kind"] == "sd"): err = "못 뺀다"
+                else:
+                    _log(st, f"{st['p'][k]['name']} 퇴장"); st["p"].pop(k)
+            elif a == "start":
+                if me != 0: err = "방장만 시작한다"
+                elif len(st["p"]) < 2: err = "적어도 둘은 있어야 한다 — 컴퓨터를 앉혀라"
+                elif st["kind"] == "sd":
+                    if st.get("started"): err = "이미 시작했다"
+                    else: _start(st)
+                else:
+                    st["started"] = True; err = _mj_act(st, me, "start", j)
+            elif st["kind"] == "sd":
+                err = _sd_ready(st, me) if a == "ready" else _sd_act(st, me, a)
+            else:
+                err = _mj_act(st, me, a, j)
+            if err: return jsonify(ok=False, err=err, v=_view(st, me))
+            _tick(st)
             _save(cur, st)
-            o = 1 - me
-            if len(st["p"]) == 2:
-                nm = st["p"][me]["name"]
-                if st["phase"] == "bet" and st.get("turn") == o and (ph0 != "bet" or tn0 != o):
-                    _notify(st, o, "저승화투 · 네 차례", f"{nm} 님이 기다린다 (판돈 {st['pot']})")
-                elif st["phase"] in ("show", "over") and ph0 == "bet":
-                    _notify(st, o, "저승화투 · 패 깠다", (st.get("log") or [""])[-1])
-                elif j.get("a") == "ready" and st["phase"] != "bet" and not st["p"][o].get("ready"):
-                    _notify(st, o, "저승화투 · 다음 판 대기", f"{nm} 님이 준비됐다")
+            _after(st, before, me)
             return jsonify(ok=True, v=_view(st, me))
     finally:
         cn.close()
+
+
+def _after(st, before, actor):
+    """사람에게 갈 알림 — 내 차례가 됐거나 판이 시작됐을 때."""
+    try:
+        if st["kind"] == "sd":
+            t = st.get("turn")
+            if st["phase"] == "bet" and t is not None and (before[0] != "bet" or before[1] != t) and not st["p"][t]["ai"] and t != actor:
+                _notify(st, t, "저승화투 · 내 차례", f"판돈 {st['pot']} — 다이·콜·따당")
+        elif st["phase"] == "run" and before[0] != "run":
+            for i, p in enumerate(st["p"]):
+                if not p["ai"] and i != actor: _notify(st, i, "저승마작 · 출발!", "판이 열렸다 — 지금 들어와서 달려라")
+    except Exception:
+        pass
 
 
 # ── 웹 푸시(VAPID + aes128gcm, cryptography 만 사용) — 상대가 들어오거나 내 차례면 알림 ──
@@ -345,7 +581,7 @@ def _notify(st, who, title, body):
     try:
         p = st["p"][who]
         if not p.get("sub") or time.time() - float(p.get("seen") or 0) < 4: return
-        url = "https://apps.kohganemultishop.org/hwatu/duel.html?r=" + st["code"]
+        url = "https://apps.kohganemultishop.org/" + ("majak/race.html" if st.get("kind") == "mj" else "hwatu/duel.html") + "?r=" + st["code"]
         threading.Thread(target=_push_one, args=(p["sub"], title, body, url), daemon=True).start()
     except Exception:
         pass
