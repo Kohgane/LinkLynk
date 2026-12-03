@@ -71,7 +71,8 @@ button:disabled{opacity:.35}
  <div class="big" id="wc">-----</div>
  <div class="row"><button class="gold" id="sh">링크 보내기</button><button id="cp">링크 복사</button></div>
  <div class="share" id="sl"></div>
- <div class="note" style="margin-top:10px">친구가 들어오면 바로 판이 열립니다…</div>
+ <div class="note" style="margin-top:10px">친구가 들어오면 알림이 갑니다. 이 화면을 나가도 됩니다.</div>
+ <button id="np" hidden>🔔 알림 켜기</button>
 </section>
 
 <section id="table" hidden style="display:flex;flex-direction:column;gap:12px">
@@ -96,21 +97,32 @@ $('nm').value=LS.get('hd_name','');
 function card(c){if(!c)return '<div class="cd back"></div>';const k=c.s&&KW.includes(c.m),kind=k?'kw':c.s?'yl':'pi';
  return '<div class="cd '+kind+'"><img src="/hwatu/img/c'+c.m+'.webp" alt="">'+(k?'<span class="sl">光</span>':'')+'<span class="tg">'+(k?'광':c.s?'열끗':'피')+'</span><div class="lab">'+c.m+'월 '+MON[c.m-1]+'</div></div>'}
 async function api(path,body){const r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});let j={};try{j=await r.json()}catch(e){}if(!r.ok&&!j.err)j.err='연결이 잠깐 끊겼다';return j}
-function link(){return location.origin+'/hwatu/duel.html#'+CODE}
-function enter(code,tok,v){CODE=code;TOK=tok;LS.set('hd_t_'+code,tok);if(location.hash!=='#'+code)history.replaceState(null,'','#'+code);render(v);poll()}
-$('mk').onclick=async()=>{LS.set('hd_name',$('nm').value.trim());$('e1').textContent='';const j=await api('/api/hwatu/room/new',{name:$('nm').value.trim()||'산 자'});if(!j.ok)return $('e1').textContent=j.err||'실패';enter(j.code,j.tok,j.v)};
-async function join(code){LS.set('hd_name',$('nm').value.trim());$('e1').textContent='';const j=await api('/api/hwatu/room/'+code+'/join',{name:$('nm').value.trim()||'산 자'});if(!j.ok)return $('e1').textContent=j.err||'실패';enter(j.code,j.tok,j.v)}
+function link(){return location.origin+'/hwatu/duel.html?r='+CODE}
+function enter(code,tok,v){CODE=code;TOK=tok;LS.set('hd_t_'+code,tok);history.replaceState(null,'','/hwatu/duel.html?r='+code);render(v);poll();subPush()}
+// ── 알림: 웹 푸시(안드로이드·PC 크롬) + 화면 켜져 있을 땐 소리·진동 ──
+let SWR=null;try{if('serviceWorker' in navigator)navigator.serviceWorker.register('/hwatu/sw.js').then(r=>SWR=r).catch(()=>{})}catch(e){}
+function askPerm(){try{if(window.Notification&&Notification.permission==='default')return Notification.requestPermission()}catch(e){}return Promise.resolve()}
+async function subPush(){try{if(!SWR||!window.PushManager||!window.Notification||Notification.permission!=='granted')return;
+ const k=(await api('/api/hwatu/push/key')).key;if(!k)return;const raw=Uint8Array.from(atob(k.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-k.length%4)%4)),c=>c.charCodeAt(0));
+ let s=await SWR.pushManager.getSubscription();if(!s)s=await SWR.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:raw});
+ await api('/api/hwatu/room/'+CODE+'/sub',{t:TOK,sub:s.toJSON()})}catch(e){}}
+let AC=null;function ding(){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();const t=AC.currentTime;[880,1320].forEach((f,i)=>{const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f;g.gain.setValueAtTime(.0001,t+i*.16);g.gain.exponentialRampToValueAtTime(.25,t+i*.16+.02);g.gain.exponentialRampToValueAtTime(.0001,t+i*.16+.3);o.connect(g).connect(AC.destination);o.start(t+i*.16);o.stop(t+i*.16+.32)})}catch(e){}try{navigator.vibrate&&navigator.vibrate([150,80,150])}catch(e){}}
+let T0=document.title,blink=null;function flag(msg){ding();if(document.hidden){clearInterval(blink);let on=0;blink=setInterval(()=>{document.title=(on^=1)?'🔔 '+msg:T0},900)}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){clearInterval(blink);document.title=T0}});
+$('mk').onclick=async()=>{await askPerm();LS.set('hd_name',$('nm').value.trim());$('e1').textContent='';const j=await api('/api/hwatu/room/new',{name:$('nm').value.trim()||'산 자'});if(!j.ok)return $('e1').textContent=j.err||'실패';enter(j.code,j.tok,j.v)};
+async function join(code){await askPerm();LS.set('hd_name',$('nm').value.trim());$('e1').textContent='';const j=await api('/api/hwatu/room/'+code+'/join',{name:$('nm').value.trim()||'산 자'});if(!j.ok)return $('e1').textContent=j.err||'실패';enter(j.code,j.tok,j.v)}
 $('jn').onclick=()=>{const c=$('cc').value.trim().toUpperCase();if(c.length<4)return $('e1').textContent='코드 5자리를 넣어라';join(c)};
 $('sh').onclick=async()=>{const u=link(),t='저승화투 맞짱 뜨자. 코드 '+CODE;try{if(navigator.share){await navigator.share({title:'저승화투 맞짱',text:t,url:u});return}}catch(e){}copy(u)};
 $('cp').onclick=()=>copy(link());
+$('np').onclick=async()=>{await askPerm();await subPush();if(V)render(V)};
 function copy(u){const ok=()=>{$('sl').textContent='복사됨: '+u};try{navigator.clipboard.writeText(u).then(ok,()=>{$('sl').textContent=u})}catch(e){$('sl').textContent=u}}
 async function act(a){if(busy)return;busy=true;$('e2').textContent='';const j=await api('/api/hwatu/room/'+CODE+'/act',{t:TOK,a});busy=false;if(j.v)render(j.v);if(!j.ok)$('e2').textContent=j.err||''}
 $('bd').onclick=()=>act('die');$('bc').onclick=()=>act('call');$('br').onclick=()=>act('raise');$('rd').onclick=()=>act('ready');
 async function poll(){clearTimeout(timer);if(!CODE)return;if(!document.hidden&&!busy){const j=await api('/api/hwatu/room/'+CODE+'?t='+encodeURIComponent(TOK));if(j.ok)render(j.v);else if(j.err&&/없는|아니다/.test(j.err)){$('e2').textContent=j.err}}
  timer=setTimeout(poll,V&&V.phase==='bet'&&V.turn!==V.me?1000:1500)}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
-function render(v){V=v;$('lobby').hidden=true;const two=!!v.opp;$('wait').hidden=two;$('table').hidden=!two;
- if(!two){$('wc').textContent=v.code;$('sl').textContent=link();return}
+let PV=null;function render(v){const pv=PV;PV=v;V=v;if(pv){if(!pv.opp&&v.opp)flag(v.opp.name+' 입장!');else if(v.phase==='bet'&&v.turn===v.me&&!(pv.phase==='bet'&&pv.turn===pv.me))flag('내 차례');}$('lobby').hidden=true;const two=!!v.opp;$('wait').hidden=two;$('table').hidden=!two;
+ if(!two){$('wc').textContent=v.code;$('sl').textContent=link();$('np').hidden=!(window.Notification&&Notification.permission!=='granted');return}
  $('tc').textContent=v.code;$('on').textContent=v.opp.name;$('oc').textContent=v.opp.chips;$('mn').textContent=v.you.name+' (나)';$('mc').textContent=v.you.chips;$('pt').textContent=(v.phase!=='bet'&&v.res&&v.res.pot)?v.res.pot:v.pot;
  const playing=v.phase==='bet';const hasHand=v.you.hand&&v.you.hand.length;
  $('mh').innerHTML=hasHand?v.you.hand.map(card).join(''):'';$('me').textContent=hasHand&&v.you.eval?v.you.eval.n:'';
@@ -124,5 +136,5 @@ function render(v){V=v;$('lobby').hidden=true;const two=!!v.opp;$('wait').hidden
   $('bd').disabled=$('bc').disabled=$('br').disabled=!myTurn;$('bc').textContent=v.owe?'콜 '+v.owe:'체크';$('br').disabled=!myTurn||v.raises>=v.maxr||v.you.chips<=v.owe}
  else{$('tn').className='turn';const mr=v.you.ready,or=v.opp.ready;$('rd').textContent=v.phase==='over'?'다시 한 판 (200씩)':(v.round?'다음 판':'시작');$('rd').disabled=mr;$('tn').textContent=mr?(or?'':v.opp.name+' 기다리는 중…'):(or?v.opp.name+' 준비됨 — 누르면 시작':'')}
  $('lg').innerHTML=(v.log||[]).slice(-4).map(x=>x.replace(/[<>&]/g,'')).join('<br>')}
-(function(){const h=location.hash.slice(1).toUpperCase();if(!h)return;const t=LS.get('hd_t_'+h,'');if(t){CODE=h;TOK=t;api('/api/hwatu/room/'+h+'?t='+encodeURIComponent(t)).then(j=>{if(j.ok){render(j.v);poll()}else{CODE=TOK=null;$('cc').value=h}})}else{$('cc').value=h;$('jn').focus()}})();
+(function(){const h=((new URLSearchParams(location.search)).get('r')||location.hash.slice(1)).toUpperCase().replace(/[^A-Z0-9]/g,'');if(!h)return;const t=LS.get('hd_t_'+h,'');if(t){CODE=h;TOK=t;api('/api/hwatu/room/'+h+'?t='+encodeURIComponent(t)).then(j=>{if(j.ok){render(j.v);poll();subPush()}else{CODE=TOK=null;$('cc').value=h}})}else{$('cc').value=h;$('jn').focus()}})();
 </script></body></html>
