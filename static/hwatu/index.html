@@ -269,6 +269,18 @@ html,body{overflow-x:hidden}
 .diff{margin:8px 0 2px!important}
 .diff button{padding:5px 0!important}
 .table{gap:6px!important}
+/* 광/열끗/피 구분 (2026-12-03) */
+.cd.kw .ft{box-shadow:inset 0 0 0 2px #f3d27a,inset 0 0 0 4px #1a1410,inset 0 0 0 5px #c9a24b,0 0 18px rgba(243,210,122,.55)!important}
+.cd.kw .gw{display:flex!important;align-items:center;justify-content:center;position:absolute;right:5px;top:5px;width:30px;height:30px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3c4,#f0c860 45%,#a8781e);color:#3a0d08;font-style:normal;font-weight:900;font-size:17px;z-index:3;box-shadow:0 0 10px #f3d27acc,0 2px 4px #000;font-family:"Noto Serif TC",serif}
+.cd.kw .tag.k{font-size:12px!important;padding:2px 6px!important}
+.cd.kw .nm{color:#f3dfa6!important;font-weight:700}
+.cd.yl .nm{color:#e6dcc6!important}
+.cd.pi .art{filter:saturate(.25) brightness(.62) contrast(.95)}
+.cd.pi .ft{box-shadow:inset 0 0 0 1px #5a5246!important}
+.tag.p{color:#c9c0ae!important;background:#2a2530e6!important;border:1px solid #6b6252!important;border-radius:3px}
+.cd.pi .nm{color:#a89d87!important}
+.cd .gw{display:none}
+.cd.kw .gw{display:flex!important}
 </style><script>(function(){var last=null;function tick(){var b=document.getElementById('bank');if(!b)return;var v=parseInt(b.textContent,10);if(last!==null&&!isNaN(v)&&v!==last){var d=v-last,w=document.getElementById('wal'),e=document.createElement('span');e.className='wdl '+(d>0?'up':'dn');e.textContent=(d>0?'+':'')+d;w.appendChild(e);try{e.animate([{transform:'translateY(0)',opacity:1},{transform:'translateY(-34px)',opacity:0}],{duration:1300,easing:'ease-out'}).onfinish=function(){e.remove()};b.animate([{transform:'scale(1)'},{transform:'scale(1.35)'},{transform:'scale(1)'}],{duration:420})}catch(x){setTimeout(function(){e.remove()},1300)}}if(!isNaN(v))last=v}setInterval(tick,200)})();</script>
 </head><body data-fx="hwatu"><svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <filter id="mhRough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3"/><feDisplacementMap in="SourceGraphic" scale="0.7"/></filter>
@@ -388,8 +400,8 @@ function wisps(el){const r=el.getBoundingClientRect();
 const KWANG=[1,3,8];
 function mkDeck(){const d=[];for(let m=1;m<=10;m++){d.push({m,s:1});d.push({m,s:0})}return d}
 function shuffle(a,rng){rng=rng||Math.random;for(let i=a.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
-function cardHTML(c,lucky){const t=c.s?(KWANG.includes(c.m)?'<span class="tag k">光</span>':'<span class="tag y">열</span>'):'';
- return '<div class="cd f'+(lucky?' lucky':'')+'"><div class="in"><div class="face bk"></div><div class="face ft">'+t+'<img class="art" src="/hwatu/img/c'+c.m+'.webp" alt="" draggable="false">'+([1,3,8,11,12].indexOf(c.m)>=0?'<i class="gw">光</i>':'')+'<div class="mn">'+MON[c.m-1][1]+'</div><div class="nm">'+MON[c.m-1][0]+'</div></div></div></div>'}
+function cardHTML(c,lucky){const isK=c.s&&KWANG.includes(c.m),kind=isK?'kw':(c.s?'yl':'pi');const t=isK?'<span class="tag k">光</span>':(c.s?'<span class="tag y">열끗</span>':'<span class="tag p">피</span>');
+ return '<div class="cd f '+kind+(lucky?' lucky':'')+'"><div class="in"><div class="face bk"></div><div class="face ft">'+t+'<img class="art" src="/hwatu/img/c'+c.m+'.webp" alt="" draggable="false">'+(isK?'<i class="gw">光</i>':'')+'<div class="mn">'+MON[c.m-1][1]+'</div><div class="nm">'+MON[c.m-1][0]+(isK?' · 광':(c.s?' · 열끗':' · 피'))+'</div></div></div></div>'}
 function backHTML(){return '<div class="cd"><div class="in"><div class="face bk"></div><div class="face ft"></div></div></div>'}
 // 족보 평가 → {r: 점수, n: 이름, sp: 특수}
 function evalHand(a,b){
