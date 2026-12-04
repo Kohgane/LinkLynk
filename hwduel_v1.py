@@ -149,6 +149,10 @@ def _show(st):
             st["res"] = {"redeal": True, "pot": st["pot"], "hands": hands}
             st["carry"] = st["pot"]; st["pot"] = 0
             _log(st, f"구사! 판돈 {st['carry']} 들고 다시 돌린다")
+        elif len(ws) > 1:
+            st["res"] = {"tie": True, "win": ws, "pot": st["pot"], "hands": hands}
+            st["carry"] = st["pot"]; st["pot"] = 0
+            _log(st, "비겼다! 판돈 " + str(st["carry"]) + " 묻고 다음 판")
         else:
             share = st["pot"] // len(ws)
             for k, w in enumerate(ws): P[w]["chips"] += share + (st["pot"] - share * len(ws) if k == 0 else 0)
@@ -219,8 +223,8 @@ def _ai_move(st, i):
     s = strength(ev(*p["hand"])) + RNG.uniform(-0.08, 0.08)
     owe = st["cur"] - p["in"]
     bluff = {1: 0.03, 2: 0.12, 3: 0.28}[lv]
-    fold_t = {1: 0.42, 2: 0.30, 3: 0.20}[lv]
-    raise_t = {1: 0.85, 2: 0.72, 3: 0.62}[lv]
+    fold_t = {1: 0.44, 2: 0.32, 3: 0.22}[lv]  # 2026-12-04 아주 살짝 하향
+    raise_t = {1: 0.87, 2: 0.74, 3: 0.64}[lv]
     can_raise = st["raises"] < MAXR and p["chips"] > owe
     if can_raise and (s >= raise_t or RNG.random() < bluff): return "raise"
     if owe > 0 and s < fold_t and RNG.random() < {1: 0.75, 2: 0.6, 3: 0.5}[lv]: return "die"
@@ -326,7 +330,7 @@ def _view(st, me):
             v["players"].append(q)
         v["owe"] = max(0, st.get("cur", 0) - P[me]["in"])
         if res:
-            v["res"] = {k: res[k] for k in ("win", "pot", "fold", "redeal") if k in res}
+            v["res"] = {k: res[k] for k in ("win", "pot", "fold", "redeal", "tie") if k in res}
     else:
         v.update(size=st["size"], lv=MJ_LV[st["size"]], seed=st.get("seed"),
                  t0=st.get("t0"), now=now)
