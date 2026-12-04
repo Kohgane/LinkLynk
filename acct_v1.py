@@ -13,6 +13,9 @@ ac_bp = Blueprint("acct", __name__)
 APPS = ("sky", "majak", "hwatu", "fly", "gottago", "dwaeji", "gogabridj")
 AUD = tuple("org.kohgane." + s for s in ("samesky", "majak", "hwatu", "earthflight", "gottago", "dwaeji", "gogabridj"))
 _JW = {"t": 0, "k": {}}
+_GJ = {"t": 0, "k": {}}
+GOOGLE_CLIENT = "375617927860-2unofc57pan31mj7vd7upg7iv0pa4hsv.apps.googleusercontent.com"
+_PAGES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "kg")
 _READY = [False]
 MAX_KV = 400_000
 
@@ -55,6 +58,65 @@ def verify_apple(tok):
     if pl.get("aud") not in AUD: raise ValueError("aud")
     if float(pl.get("exp", 0)) < time.time() - 60: raise ValueError("exp")
     return pl
+
+
+def _google_keys(force=False):
+    if force or time.time() - _GJ["t"] > 3600 or not _GJ["k"]:
+        r = requests.get("https://www.googleapis.com/oauth2/v3/certs", timeout=10).json()
+        _GJ["k"] = {k["kid"]: k for k in r.get("keys", [])}; _GJ["t"] = time.time()
+    return _GJ["k"]
+
+
+def verify_google(tok):
+    h, p, s = tok.split(".")
+    hd = json.loads(_b64d(h)); pl = json.loads(_b64d(p))
+    if hd.get("alg") != "RS256": raise ValueError("alg")
+    k = _google_keys().get(hd.get("kid")) or _google_keys(True).get(hd.get("kid"))
+    if not k: raise ValueError("kid")
+    pub = rsa.RSAPublicNumbers(int.from_bytes(_b64d(k["e"]), "big"), int.from_bytes(_b64d(k["n"]), "big")).public_key()
+    pub.verify(_b64d(s), (h + "." + p).encode(), padding.PKCS1v15(), hashes.SHA256())
+    if pl.get("iss") not in ("accounts.google.com", "https://accounts.google.com"): raise ValueError("iss")
+    if pl.get("aud") != GOOGLE_CLIENT: raise ValueError("aud")
+    if float(pl.get("exp", 0)) < time.time() - 60: raise ValueError("exp")
+    return pl
+
+
+@ac_bp.route("/api/acct/google", methods=["POST"])
+def google_login():
+    j = request.get_json(silent=True) or {}
+    try:
+        pl = verify_google(j.get("cred") or "")
+    except Exception as e:
+        return jsonify(ok=False, err="구글 확인 실패 (%s)" % str(e)[:40]), 401
+    cn = _cn()
+    try:
+        with cn, cn.cursor() as cur:
+            cur.execute("""INSERT INTO kg_users(sub, email, name, aud) VALUES(%s,%s,%s,'google')
+                           ON CONFLICT (sub) DO UPDATE SET seen=now(),
+                             email=COALESCE(NULLIF(EXCLUDED.email,''), kg_users.email),
+                             name=COALESCE(NULLIF(EXCLUDED.name,''), kg_users.name)
+                           RETURNING id, email, name""", ("g:" + pl["sub"], (pl.get("email") or "")[:120], (pl.get("name") or "")[:40]))
+            uid, em, nm = cur.fetchone()
+            tok = secrets.token_urlsafe(32)
+            cur.execute("INSERT INTO kg_sess(tok, uid) VALUES(%s,%s)", (tok, uid))
+    finally:
+        cn.close()
+    return jsonify(ok=True, tok=tok, me={"name": nm or "", "email": em or ""})
+
+
+@ac_bp.route("/privacy")
+def kg_privacy():
+    return send_from_directory(_PAGES_DIR, "privacy.html")
+
+
+@ac_bp.route("/terms")
+def kg_terms():
+    return send_from_directory(_PAGES_DIR, "terms.html")
+
+
+@ac_bp.route("/support")
+def kg_support():
+    return send_from_directory(_PAGES_DIR, "support.html")
 
 
 def _uid(cur):
