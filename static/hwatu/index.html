@@ -232,7 +232,8 @@ body::before{background:
 .diff button{flex:1;font-family:var(--serif,serif);font-size:12.5px;letter-spacing:.04em;padding:7px 0;border-radius:999px;border:1px solid rgba(216,180,106,.25);background:rgba(255,255,255,.03);color:#a89d87}
 .diff button.on{color:#1a1410;border-color:transparent;background:linear-gradient(100deg,#9c7a2c,#d8b46a 40%,#f3dfa6 60%,#d8b46a)}
 .diff button[data-d=hell].on{color:#f3eee2;background:linear-gradient(160deg,#b8321f,#6a170d)}
-</style><script src="/hwatu/kgad.js"></script>
+#hp .cd.sq{cursor:pointer;animation:sqw 1.1s ease-in-out infinite;box-shadow:0 0 0 2px #ffd76a,0 0 18px rgba(255,200,80,.55)}@keyframes sqw{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-6px) rotate(-3deg)}}
+</style><script src="/hwatu/kgad.js"></script><script src="/hwatu/fx.js"></script>
 <style>/* 좁은 폰: 가로로 밀려나는 것 없게 */
 html,body{overflow-x:hidden}
 @media (max-width:360px){.tools{flex-wrap:wrap!important}.tools>*{flex:1 1 calc(50% - 6px)!important;min-width:0}#itm button{white-space:normal!important;line-height:1.35}}
@@ -445,8 +446,8 @@ let deck,P=[],C=[],pot=0,carry=0,stage='idle',raised=false;
 // ── 난이도(차사 성깔) ──
 const KINGS=[['진광대왕','도산지옥'],['초강대왕','화탕지옥'],['송제대왕','한빙지옥'],['오관대왕','검수지옥'],['염라대왕','발설지옥'],
  ['변성대왕','독사지옥'],['태산대왕','거해지옥'],['평등대왕','철상지옥'],['도시대왕','풍도지옥'],['오도전륜대왕','흑암지옥']];
-const _ante=[10,10,15,20,25,30,40,50,60,80],_fold=[.6,.5,.4,.32,.26,.2,.15,.1,.06,.03],_bluff=[.03,.08,.14,.2,.25,.3,.35,.4,.45,.5],
- _bet=[.4,.5,.55,.6,.7,.8,.9,1,1.1,1.25],_lucky=[2,2,2,2,2,2,1.8,1.7,1.6,1.5],_lead=[.8,.72,.65,.6,.55,.5,.46,.42,.38,.5]; // 2026-12-04 오도전륜만: 먼저 따당 기준 .35→.5
+const _ante=[10,10,15,20,25,30,40,50,60,80],_fold=[.62,.52,.42,.34,.28,.22,.17,.12,.08,.05],_bluff=[.03,.08,.14,.2,.25,.3,.35,.4,.45,.5],
+ _bet=[.4,.5,.55,.6,.7,.8,.9,1,1.1,1.25],_lucky=[2,2,2,2,2,2,1.8,1.7,1.6,1.5],_lead=[.83,.75,.68,.63,.58,.53,.49,.45,.41,.53]; // 2026-12-04 전륜 .35→.5, 이어 전체 +.03 · 다이 +.02(아주 살짝 하향)
 const DIFF={};KINGS.forEach((K,i)=>{DIFF['j'+(i+1)]={n:K[0],hell:K[1],tier:i+1,ante:_ante[i],fold:_fold[i],bluff:_bluff[i],bet:_bet[i],lucky:_lucky[i],lead:_lead[i]}});
 const _OLD={easy:'j1',normal:'j3',hard:'j6',hell:'j9'};
 function beat(k){return +LS.get('jh_beat_'+k,0)}
@@ -456,9 +457,9 @@ let ANTE=D.ante;
 function ui(){document.getElementById('bank').textContent=bank;document.getElementById('pot').textContent=pot;
  document.getElementById('rec').textContent=W+'승 '+L+'패';LS.set('sd_bank',bank)}
 function showHands(reveal){
- document.getElementById('hp').innerHTML=P.map(c=>cardHTML(c,c.m===F.top.m)).join('')+(P.length<2?backHTML().replace('class="cd"','class="cd" style="opacity:.25"'):'');
+ document.getElementById('hp').innerHTML=P.map((c,i)=>sq&&i===1?backHTML().replace('class="cd"','class="cd sq" onclick="unsq()" title="눌러서 쪼아보기"'):cardHTML(c,c.m===F.top.m)).join('')+(P.length<2?backHTML().replace('class="cd"','class="cd" style="opacity:.25"'):'');
  document.getElementById('hc').innerHTML=C.map((c,i)=>reveal||(peek&&i===0)?cardHTML(c):backHTML()).join('')+(C.length<2?backHTML().replace('class="cd"','class="cd" style="opacity:.25"'):'');
- const np=document.getElementById('np');np.textContent=P.length===2?evalHand(P[0],P[1]).n:'';
+ const np=document.getElementById('np');np.textContent=P.length===2?(sq?'👆 쪼아보기':evalHand(P[0],P[1]).n):'';
  document.getElementById('nc').textContent=reveal&&C.length===2?evalHand(C[0],C[1]).n:''}
 function acts(list){const el=document.getElementById('acts');el.innerHTML='';
  list.forEach(([t,fn,cls,dis])=>{const b=document.createElement('button');b.textContent=t;if(cls)b.className=cls;b.disabled=!!dis;b.onclick=()=>{ac();fn()};el.appendChild(b)})}
@@ -473,7 +474,8 @@ function idle(){stage='idle';paintDiff();
  if(bank<ANTE){say('bust');const e=+LS.get('jh_errand',0);acts(e<6?[['💰 뱃사공 심부름 +150냥 ('+(6-e)+'번 남음)',errand,'main']]:[['오늘 심부름 끝 — 자정에 300냥',()=>{},'',true]]);return}
  if(paid>=5&&window.KGAD){paid=0;return KGAD.breakAd('hwatu-'+W+L,()=>acts([['패 돌리기 · 판돈 '+ANTE+'냥',deal,'main']]))}
  acts([['패 돌리기 · 판돈 '+ANTE+'냥',deal,'main']])}
-let paid=0,peek=false,charm=false;
+let paid=0,peek=false,charm=false,sq=false,cw=0,buried=0;
+function unsq(){if(!sq)return;sq=false;showHands(false);const n=document.querySelectorAll('#hp .cd')[1];window.KGFX&&KGFX.flip(n);const h=evalHand(P[0],P[1]);if(h.r>=800&&window.KGFX){KGFX.stamp(h.n,'big','내 패')}}
 function errand(){const e=+LS.get('jh_errand',0);if(e>=6)return idle();
  const go=v=>{bank+=150;LS.set('jh_errand',e+1);ui();say2(v?'💰 심부름 값 <b>150냥</b>. 다시 앉아라.':'💰 뱃사공이 그냥 <b>150냥</b> 쥐여 준다. 다시 앉아라.');idle()};
  if(window.KGAD)KGAD.reward('hwatu-coin',go);else go(false)}
@@ -482,9 +484,10 @@ function items(){const el=document.getElementById('itm');if(!el)return;const can
   const used=k==='peek'?peek:charm;b.textContent=t+' · '+c+'냥';b.disabled=!can||used||bank<c;if(used)b.classList.add('on');
   b.onclick=()=>{if(bank<c)return;bank-=c;ui();if(k==='peek'){peek=true;showHands(false);say2('업경에 차사 패가 비친다…')}else{charm=true;say2('삼재부적을 품었다 — 지면 판돈 절반은 돌려받는다.')}items()};el.appendChild(b)})}
 function deal(){if(bank<ANTE)return idle();paid++;peek=false;charm=false;
- deck=shuffle(mkDeck());P=[deck.pop()];C=[deck.pop()];bank-=ANTE;pot=carry+ANTE*2;carry=0;raised=false;stage='first';
+ deck=shuffle(mkDeck());P=[deck.pop()];C=[deck.pop()];bank-=ANTE;buried=carry;pot=carry+ANTE*2;carry=0;raised=false;stage='first';sq=false;
  sCard();showHands(false);ui();say('deal');items();
  if(P[0].m===F.top.m)say('lucky');
+ if(buried){say2('묻어둔 판돈 <b>'+buried+'냥</b>이 판에 얹혔다. 이번 판이 크다.');window.KGFX&&KGFX.pulse(document.getElementById('pot'))}
  acts([['다이',fold],['콜',()=>second(false),'main'],['따당 +'+ANTE*2,()=>second(true),'gold',bank<ANTE*2]])}
 function chasaStrength(){ // 차사가 자기 패를 얼마나 믿는가(0~1)
  if(C.length===1){const c=C[0];return Math.min(1,(c.m/10)*.5+(c.s?.3:0)+(c.m===1?.2:0))}
@@ -495,10 +498,10 @@ function second(raise){
   if(chasaStrength()<.25&&Math.random()<D.fold){return chasaFold()}
   pot+=R2}
  else say('call');
- P.push(deck.pop());C.push(deck.pop());stage='second';sCard();showHands(false);ui();items();
+ P.push(deck.pop());C.push(deck.pop());stage='second';sq=true;sCard();showHands(false);ui();items();
  const half=Math.max(10,Math.floor(pot/2));
  acts([['다이',fold],['체크',()=>show(false),'main'],['하프 +'+half,()=>show(true,half),'gold',bank<half]])}
-function show(half,amt){
+function show(half,amt){unsq();
  const st=chasaStrength();
  if(half){bank-=amt;pot+=amt;
   if(st<.25&&Math.random()<D.fold)return chasaFold();
@@ -511,20 +514,25 @@ function chasaBet(b){pot+=b;ui();
  const pay=Math.min(b,bank);
  acts([['다이',fold],['콜 '+pay+'냥',()=>{bank-=pay;pot+=pay;reveal()},'main']])}
 function reveal(){
- stage='show';showHands(true);ui();items();
- const hp=evalHand(P[0],P[1]),hc=evalHand(C[0],C[1]),j=judge(hp,hc);
- if(j==='redeal'){say('draw');carry=pot;pot=0;ui();return setTimeout(idle,900)}
+ sq=false;stage='show';showHands(false);ui();items();acts([]);
+ say2('차사가 패를 깐다…');
+ setTimeout(()=>{showHands(true);document.querySelectorAll('#hc .cd').forEach((n,i)=>setTimeout(()=>window.KGFX&&KGFX.flip(n),i*160));setTimeout(reveal2,520)},700)}
+function reveal2(){
+ const hp=evalHand(P[0],P[1]),hc=evalHand(C[0],C[1]),j=judge(hp,hc),FX=window.KGFX,$=id=>document.getElementById(id);
+ if(j==='redeal'){carry=pot;pot=0;ui();FX&&FX.stamp('구사','tie','판돈 묻고 다시');say2('구사다. 판돈 <b>'+carry+'냥</b> 묻고 다시 깐다.');return setTimeout(idle,1500)}
  const _ch=()=>{if(charm&&pot>0){const r=Math.floor(pot/2);bank+=r;setTimeout(()=>say2('🧧 삼재부적 — <b>'+r+'냥</b> 돌려받았다.'),1200)}};
- if(j===0){L++;LS.set('sd_l',L);_ch();pot=0;sLose();document.getElementById('say').innerHTML='같은 끗이면 <b>선 잡은 차사</b> 몫이다.';ui();return acts([['다음 판',idle,'main']])}
+ if(j===0){carry=pot;pot=0;ui();FX&&FX.stamp('무승부','tie','판돈 '+carry+'냥 묻음');say2('같은 끗 — 비겼다. 판돈 <b>'+carry+'냥</b>은 묻어두고 다음 판에 얹는다.');return acts([['다음 판 (묻은 판돈 '+carry+'냥)',deal,'main',bank<ANTE]])}
  if(j===1){let gain=pot;const lucky=P.some(c=>c.m===F.top.m);if(lucky)gain=Math.round(gain*D.lucky);
-  bank+=gain;W++;LS.set('sd_w',W);pot=0;
-  (hp.r>=800?sGong:sWin)();document.querySelectorAll('#hp .cd').forEach(wisps);
+  cw++;const bonus=cw>=3?Math.round(gain*.2):0;gain+=bonus;bank+=gain;W++;LS.set('sd_w',W);pot=0;if(bonus)setTimeout(()=>say2('🔥 <b>'+cw+'연승</b> — 연승 보너스 <b>+'+bonus+'냥</b>.'),1300);
+  (hp.r>=800?sGong:sWin)();
+  if(FX){FX.stamp(hp.r>=800?hp.n:(cw>=2?cw+'연승':'승'),hp.r>=800||gain>=ANTE*8?'big':'win','+'+gain+'냥');FX.coins($('pot'),$('bank'),Math.min(24,6+Math.round(gain/ANTE)*2))}document.querySelectorAll('#hp .cd').forEach(wisps);
   document.getElementById('say').innerHTML=(lucky?'<b>행운의 달</b>로 이겼다 — 판돈 두 배. ':'')+SAY.win[Math.floor(Math.random()*SAY.win.length)];
   streak()}
- else{L++;LS.set('sd_l',L);_ch();pot=0;sLose();say('lose')}
+ else{L++;LS.set('sd_l',L);_ch();pot=0;sLose();say('lose');const near=hp.r<800&&hc.r<800&&Math.abs(hp.r-hc.r)<=1;
+  if(FX){FX.ink();FX.shake();FX.stamp('패',hc.r>=800?'lose':'lose',near?'한 끗 차이':hc.n)}if(near)say2('한 끗 차이였다. 아깝지? 한 판 더.');if(cw>=3)say2('<b>'+cw+'연승</b>이 여기서 끊겼다. 차사가 웃는다.');cw=0}
  ui();acts([['다음 판',idle,'main']])}
-function fold(){stage='show';L++;LS.set('sd_l',L);pot=0;sLose();say('fold');showHands(C.length===2);ui();acts([['다음 판',idle,'main']])}
-function chasaFold(){bank+=pot;W++;LS.set('sd_w',W);pot=0;sWin();say('cfold');ui();acts([['다음 판',idle,'main']]);streak()}
+function fold(){sq=false;cw=0;stage='show';L++;LS.set('sd_l',L);pot=0;sLose();say('fold');showHands(C.length===2);ui();acts([['다음 판',idle,'main']])}
+function chasaFold(){const g=pot;bank+=pot;W++;LS.set('sd_w',W);pot=0;cw++;sWin();say('cfold');if(window.KGFX){KGFX.stamp('차사 다이','win','+'+g+'냥');KGFX.coins(document.getElementById('pot'),document.getElementById('bank'),10)}ui();acts([['다음 판',idle,'main']]);streak()}
 function judged(){const b=beat(DK)+1;LS.set('jh_beat_'+DK,b);if(b===3&&D.tier<10&&+LS.get('jh_open',1)<=D.tier){LS.set('jh_open',D.tier+1);setTimeout(()=>say2('⚖️ <b>'+D.n+'</b>의 심판을 넘었다 — 다음은 <b>'+DIFF['j'+(D.tier+1)].n+'</b>('+DIFF['j'+(D.tier+1)].hell+').'),1400)}paintDiff()}
 function streak(){judged();const last=LS.get('jh_done',''),stk=+LS.get('jh_stk',0);
  if(last!==dstr){const y=new Date(KST-864e5).toISOString().slice(0,10);LS.set('jh_stk',last===y?stk+1:1);LS.set('jh_done',dstr)}
@@ -591,8 +599,8 @@ if(GAME==='hwatu'){
  var lastPot=null,lastW=null,lastL=null;
  setInterval(function(){var pb=document.querySelector('.pot b');if(pb){var v=pb.textContent;if(lastPot!==null&&v!==lastPot&&!RM){pb.animate([{transform:'scale(1)'},{transform:'scale(1.6)',color:'#f3dfa6'},{transform:'scale(1)'}],{duration:420});var r=rect(pb);burst(r.x,r.y,{n:10,dist:45,cols:['#f3dfa6','#d8b46a'],shape:'coin'})}lastPot=v}
   var m=(document.querySelector('.meta')||{}).textContent||'',mm=m.match(/(\d+)\s*승\s*(\d+)\s*패/);if(mm){var w=+mm[1],l=+mm[2];
-   if(lastW!==null&&w>lastW){stamp('승!','win');rain(['#f3dfa6','#d8b46a','#fff1c4'],46);shake(1.2);flash('rgba(243,223,166,.5)');vib([30,40,60])}
-   if(lastL!==null&&l>lastL){stamp('패','lose');shake(2);flash('rgba(200,30,20,.55)');vib(120)}
+   if(lastW!==null&&w>lastW){if(!window.KGFX)stamp('승!','win');rain(['#f3dfa6','#d8b46a','#fff1c4'],46)}
+   if(lastL!==null&&l>lastL&&!window.KGFX){stamp('패','lose');shake(2);flash('rgba(200,30,20,.55)');vib(120)}
    lastW=w;lastL=l}},250);
 }
 if(GAME==='majak'){
