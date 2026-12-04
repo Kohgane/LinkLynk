@@ -305,7 +305,7 @@ $('shareBtn').onclick=async()=>{const o=store(),days=new Date(Y,M+1,0).getDate()
  x.fillStyle='#141b2b';rr(x,320,1225,440,84,42);x.fill();x.strokeStyle='#2a3550';x.lineWidth=2;rr(x,320,1225,440,84,42);x.stroke();
  x.fillStyle='#7ee2a8';x.font='bold 30px Georgia,serif';x.fillText('▶ Google Play',540,1278);
  c.toBlob(async b=>{const f=new File([b],'sky-diary-'+mkey+'.png',{type:'image/png'});
-  if(navigator.canShare&&navigator.canShare({files:[f]}))try{await navigator.share({files:[f],title:T.name,text:T.name+' — '+T.shareTxt+'. https://play.google.com/store/apps/details?id=app.samesky.twa'})}catch(e){}
+  if(navigator.canShare&&navigator.canShare({files:[f]}))try{await navigator.share({files:[f],title:T.name,text:T.name+' — '+T.shareTxt+'. '+((window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.kg)?'https://apps.kohganemultishop.org/sky':'https://play.google.com/store/apps/details?id=app.samesky.twa')})}catch(e){}
   else{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=f.name;a.click()}},'image/png')};
 
 /* ── 하늘멍(집중 타이머 + 소리) ── */
@@ -371,6 +371,7 @@ document.addEventListener('visibilitychange',()=>{if(!fEnd)return;
  if(document.hidden){fLeft++}else{$('fS').textContent=fmt(F().left,{n:fLeft});fWake(true);if(fEnd&&fEnd<=Date.now())fStop(true)}});
 
 if('serviceWorker'in navigator)navigator.serviceWorker.register('/sky/sw.js').catch(()=>{});
-if(!matchMedia('(display-mode: standalone)').matches)$('playBadge').style.display='inline-block';
+const _IOSAPP=!!(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.kg);
+if(!matchMedia('(display-mode: standalone)').matches&&!_IOSAPP)$('playBadge').style.display='inline-block';
 applyText();applyTheme();loadWorld();
 </script></body></html>
