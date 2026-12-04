@@ -1,10 +1,14 @@
 /* 고가네 앱 계정 — 아이폰 앱 안에서 「Apple로 로그인」 → 이 앱 기록(localStorage)을 서버에 쌓고, 기기 바꿔도 이어 받는다.
-   앱 껍데기(Shell.swift)가 window.KG_NATIVE.apple 을 켜 둔 경우에만 버튼이 뜬다. 웹·안드로이드는 조용히 아무것도 안 한다. */
+   아이폰 앱(Shell.swift 가 KG_NATIVE.apple 을 켬) → 「Apple로 로그인」, 안드로이드(플레이 앱·크롬) → 「Google로 로그인」.
+   PC 웹에서는 안 뜬다(?kgacct=1 로 강제). */
 (function () {
   if (window.__kgAcct) return; window.__kgAcct = 1;
   const N = window.KG_NATIVE || {};
   const forced = /[?&]kgacct=1/.test(location.search);
-  if (!N.apple && !forced) return;
+  const ANDROID = /Android/i.test(navigator.userAgent);
+  const MODE = N.apple ? 'apple' : ((ANDROID || forced) ? 'google' : '');
+  if (!MODE) return;
+  const GCID = '375617927860-2unofc57pan31mj7vd7upg7iv0pa4hsv.apps.googleusercontent.com';
   const seg = location.pathname.split('/')[1] || '';
   const APP = ({ sky: 'sky', majak: 'majak', hwatu: 'hwatu', fly: 'fly', gottago: 'gottago', dwaeji: 'dwaeji' })[seg];
   if (!APP) return;
@@ -45,8 +49,18 @@
     if (!r.ok) return toast(r.err || '로그인 실패');
     acct = { tok: r.tok, name: r.me.name, email: r.me.email }; _set.call(LS, K, JSON.stringify(acct)); paint(); close(); toast('로그인됐습니다 — 기록이 계정에 쌓입니다'); pull(true)
   };
+  // ── 구글 로그인(안드로이드) — Google Identity Services ──
+  let gisP = null;
+  function gis() { if (gisP) return gisP; gisP = new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true; s.onload = () => { try { google.accounts.id.initialize({ client_id: GCID, callback: onGoogle, ux_mode: 'popup', auto_select: false, itp_support: true, use_fedcm_for_prompt: true }); ok() } catch (e) { no(e) } }; s.onerror = no; document.head.appendChild(s) }); return gisP }
+  async function onGoogle(res) {
+    if (!res || !res.credential) return toast('구글 로그인 실패');
+    const r = await api('/api/acct/google', { cred: res.credential });
+    if (!r.ok) return toast(r.err || '로그인 실패');
+    acct = { tok: r.tok, name: r.me.name, email: r.me.email }; _set.call(LS, K, JSON.stringify(acct)); paint(); close(); toast('로그인됐습니다 — 기록이 계정에 쌓입니다'); pull(true)
+  }
+  async function gButton() { const box = sh.querySelector('#kgG'); if (!box) return; try { await gis(); google.accounts.id.renderButton(box, { theme: 'outline', size: 'large', shape: 'pill', text: 'signin_with', locale: 'ko', width: Math.min(360, box.clientWidth || 320) }) } catch (e) { box.textContent = '구글 로그인을 불러오지 못했습니다(인터넷 확인)' } }
   function login() { try { busy(true); window.webkit.messageHandlers.kg.postMessage({ t: 'apple' }) } catch (e) { busy(false); toast('이 기능은 아이폰 앱에서만 됩니다') } }
-  async function logout() { await push(); await api('/api/acct/logout', {}); gone(); close(); toast('로그아웃했습니다') }
+  async function logout() { await push(); await api('/api/acct/logout', {}); try { if (MODE === 'google' && window.google) google.accounts.id.disableAutoSelect() } catch (e) {} gone(); close(); toast('로그아웃했습니다') }
   async function del() {
     if (!confirm('계정을 삭제할까요?\n서버에 저장된 이 계정의 모든 앱 기록이 지워지고 되돌릴 수 없습니다.')) return;
     const r = await api('/api/acct/delete', {}); if (!r.ok && r._st !== 401) return toast('삭제 실패 — 잠시 뒤 다시');
@@ -73,7 +87,11 @@
   function open() {
     sh.innerHTML = '<div class="bx">' + (acct
       ? '<h3>' + esc(acct.name || '내 계정') + '</h3><p>' + esc(acct.email || 'Apple ID로 로그인됨') + '<br>이 앱 기록이 계정에 자동으로 저장됩니다. 기기를 바꿔도 같은 Apple ID로 로그인하면 이어집니다.</p><button class="gr" id="kgSy">지금 저장</button><button class="gr" id="kgLo">로그아웃</button><button class="rd" id="kgDe">계정 삭제</button>'
-      : '<h3>기록을 계정에 저장</h3><p>Apple ID로 로그인하면 이 앱 기록(진행·설정·모은 것)이 계정에 쌓입니다. 폰을 바꾸거나 앱을 지웠다 깔아도 그대로 이어집니다.</p><button class="ap" id="kgIn">' + APL + 'Apple로 로그인</button><button class="gr" id="kgX">나중에</button>') + '</div>';
+      : MODE === 'apple'
+        ? '<h3>기록을 계정에 저장</h3><p>Apple ID로 로그인하면 이 앱 기록(진행·설정·모은 것)이 계정에 쌓입니다. 폰을 바꾸거나 앱을 지웠다 깔아도 그대로 이어집니다.</p><button class="ap" id="kgIn">' + APL + 'Apple로 로그인</button><button class="gr" id="kgX">나중에</button>'
+        : '<h3>기록을 계정에 저장</h3><p>Google 계정으로 로그인하면 이 앱 기록(진행·설정·모은 것)이 계정에 쌓입니다. 폰을 바꾸거나 앱을 지웠다 깔아도 그대로 이어집니다.</p><div id="kgG" style="min-height:44px;display:flex;justify-content:center"></div><button class="gr" id="kgX">나중에</button>')
+      + '<p style="font-size:12px;text-align:center"><a href="/privacy" style="color:#8e8e93">개인정보처리방침</a> · <a href="/terms" style="color:#8e8e93">이용약관</a></p></div>';
+    if (!acct && MODE === 'google') setTimeout(gButton, 0);
     sh.classList.add('on');
     const b = id => sh.querySelector('#' + id);
     if (b('kgIn')) b('kgIn').onclick = login; if (b('kgX')) b('kgX').onclick = close;
