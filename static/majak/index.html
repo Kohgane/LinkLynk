@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ko">
-<head>
+<head><script>if(/^\/(sky|hwatu|majak)$/.test(location.pathname))location.replace(location.pathname+'/'+location.search+location.hash)</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>저승마작 — 차사의 패방</title>
@@ -654,7 +654,7 @@ function start(){
 setInterval(()=>{ if(autoHint&&sel===null&&tiles.length&&!tiles.every(t=>t.gone)) $('btnHint').click(); },20000);
 $('btnStart').onclick=()=>{ $('intro').classList.remove('on'); beep('bell'); start(); };
 addEventListener('resize',()=>tiles.length&&render());
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('/majak/sw.js',{scope:'/majak/'}).catch(()=>{});
 
 function DNOTE_(d){const f=x=>x>=99?'없음':x+'층부터';return d.king+' · '+d.lore+' — 문양 '+d.kinds+' · 쇠사슬 '+f(d.lockAt)+' · 안개 '+f(d.fogAt)
  +' · 혼불 '+(d.hintMax>=99?'∞':d.hintMax)+' · 섞기 '+(d.shufMax>=99?'∞':d.shufMax)+(d.miss?' · 헛짚으면 '+d.miss+'초':'')+(d.limit?' · 제한시간(패당 '+d.limit+'초)':'');}
