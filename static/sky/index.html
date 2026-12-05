@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">
+<!DOCTYPE html><html lang="ko"><head><script>if(/^\/(sky|hwatu|majak)$/.test(location.pathname))location.replace(location.pathname+'/'+location.search+location.hash)</script><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="manifest" href="/sky/manifest.json">
 <link rel="icon" href="/sky/icon-192.png"><link rel="apple-touch-icon" href="/sky/icon-192.png">
@@ -284,7 +284,10 @@ if(!LS.get('sky_seenhelp',null)){LS.set('sky_seenhelp','1');setTimeout(()=>$('he
 const API='https://linklynk.onrender.com';
 const TZ=(Intl.DateTimeFormat().resolvedOptions().timeZone||'');
 const CITY=t=>(t.split('/').pop()||'somewhere').replace(/_/g,' ');
-async function shareSky(cols){try{await fetch(API+'/api/sky/add',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({c1:cols[0],c2:cols[1],c3:cols[2],tz:TZ,h:new Date().getHours()})})}catch(e){}loadWorld(cols[0]);}
+async function postSky(it){try{const r=await fetch(API+'/api/sky/add',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(it)});return r.ok}catch(e){return false}}
+async function shareSky(cols){const it={c1:cols[0],c2:cols[1],c3:cols[2],tz:TZ,h:new Date().getHours()};if(!(await postSky(it))){let q=[];try{q=JSON.parse(LS.get('sky_q','[]'))||[]}catch(e){}q.push(it);LS.set('sky_q',JSON.stringify(q.slice(-30)))}loadWorld(cols[0]);}
+async function flushSky(){let q=[];try{q=JSON.parse(LS.get('sky_q','[]'))||[]}catch(e){}if(!q.length||navigator.onLine===false)return;const rest=[];for(const it of q){if(!(await postSky(it)))rest.push(it)}LS.set('sky_q',JSON.stringify(rest));if(rest.length<q.length)loadWorld();}
+addEventListener('online',flushSky);setTimeout(flushSky,4000);
 async function loadWorld(mine){lastMine=mine||lastMine;
  try{const r=await fetch(API+'/api/sky/today'+(lastMine?('?c='+encodeURIComponent(lastMine)+'&tz='+encodeURIComponent(TZ)):'')).then(x=>x.json());
   if(!r.ok||!r.world.length)return;$('worldBox').style.display='block';
