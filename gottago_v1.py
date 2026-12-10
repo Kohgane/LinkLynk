@@ -556,6 +556,50 @@ def gg_pharm():
                     "cn": 1 if (18 < lat < 53.6 and 73.5 < lng < 135 and not (22.1 < lat < 22.6 and 113.8 < lng < 114.45)) else 0})
 
 
+_GEOC = {}
+
+
+@gg_bp.route("/api/gg/geo")
+def gg_geo():
+    """장소 이름 → 좌표 후보(최대 5). 오픈스트리트맵 노미나팀 → (한국 이름이면) 네이버 지역검색으로 보탬."""
+    q = (request.args.get("q") or "").strip()[:80]
+    if len(q) < 1:
+        return jsonify({"ok": False, "error": "empty"}), 400
+    if q in _GEOC:
+        return jsonify({"ok": True, "items": _GEOC[q]})
+    out = []
+    try:
+        import pig_local
+        for r in pig_local._nom("search", {"q": q, "format": "jsonv2", "limit": 5, "accept-language": "ko,en"}) or []:
+            nm = (r.get("display_name") or "").split(",")
+            out.append({"lat": float(r["lat"]), "lng": float(r["lon"]), "name": nm[0].strip(),
+                        "sub": ", ".join(x.strip() for x in nm[1:4])})
+    except Exception:
+        pass
+    if _re0.search(r"[가-힣]", q):
+        try:
+            import pig_local
+            for it in pig_local._naver("local", q, 5):
+                x, y = int(it.get("mapx") or 0), int(it.get("mapy") or 0)
+                if x and y:
+                    out.append({"lat": y / 1e7, "lng": x / 1e7, "name": pig_local._strip(it.get("title")),
+                                "sub": (it.get("roadAddress") or it.get("address") or "")[:60]})
+        except Exception:
+            pass
+    seen, items = set(), []
+    for o in out:
+        k = (round(o["lat"], 3), round(o["lng"], 3))
+        if k in seen:
+            continue
+        seen.add(k)
+        items.append(o)
+    items = items[:6]
+    if len(_GEOC) > 500:
+        _GEOC.clear()
+    _GEOC[q] = items
+    return jsonify({"ok": True, "items": items})
+
+
 @gg_bp.route("/api/gg/cities")
 def gg_cities():
     try:
@@ -640,6 +684,12 @@ button{font:inherit;cursor:pointer}
 .f button.on{background:#123430;border-color:#1ab2aa;color:#7ff0e2}
 #map{height:min(46vh,380px);position:relative;border-radius:14px;margin-top:14px;display:none;background:#141a24}
 #map.on{display:block}
+.sbar{display:flex;gap:6px;margin-top:10px}.sbar input{flex:1;min-width:0;background:#141a24;border:1px solid #24303f;color:#e8eef5;border-radius:11px;padding:11px 12px;font-size:14px}
+.sbar button{background:#141a24;border:1px solid #2b6f6a;color:#7ff0e2;border-radius:11px;padding:0 14px;font-size:16px}
+#sres{margin-top:6px}#sres button{display:block;width:100%;text-align:left;background:#0f1520;border:1px solid #1d2632;color:#cfd8e3;border-radius:10px;padding:9px 11px;margin-top:5px;font-size:13.5px}
+#sres small{color:#7f8ea0;margin-left:6px}
+.hereb{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:800;display:none;background:#0f1520;border:1px solid #2b6f6a;color:#7ff0e2;border-radius:999px;padding:8px 14px;font-size:13px;font-weight:600;box-shadow:0 3px 12px rgba(0,0,0,.45);white-space:nowrap}
+.hereb.on{display:block}
 .leaflet-container{background:#141a24}
 .me{width:18px;height:18px;border-radius:50%;background:#2f8cff;border:3px solid #fff;box-shadow:0 0 0 0 rgba(47,140,255,.6);animation:mep 1.8s infinite}
 @keyframes mep{0%{box-shadow:0 0 0 0 rgba(47,140,255,.55)}80%{box-shadow:0 0 0 22px rgba(47,140,255,0)}100%{box-shadow:0 0 0 0 rgba(47,140,255,0)}}
@@ -694,9 +744,11 @@ button{font:inherit;cursor:pointer}
 </div>
 <p class="sub">Restroom Finder</p>
 <div class="f" id="modeR"><button id="mWc" class="on">🚻 Restrooms</button><button id="mPh">💊 Pharmacies</button></div>
+<form class="sbar" id="sbar"><input id="sq" type="search" enterkeyhint="search" autocomplete="off" placeholder="Search a place — station, landmark, area"><button type="submit" aria-label="Search">🔍</button></form>
+<div id="sres"></div>
 <button class="go" id="go">Find restrooms near me</button>
 <div class="f"><button id="ffree">Free only</button><button id="fwc">Wheelchair</button><button id="fpub">Public only</button><button id="fseat">Seated toilet only</button></div>
-<div id="map"><button class="locb" id="locb" aria-label="My location" title="My location">&#10148;</button></div>
+<div id="map"><button class="hereb" id="hereb">🔍 Search this area</button><button class="locb" id="locb" aria-label="My location" title="My location">&#10148;</button></div>
 <button class="add" id="addBtn">+ Add a restroom you found here</button>
 <div id="out"><div class="msg">Tap the button to see the nearest restrooms.<div class="chips" id="chips"></div></div></div>
 <div id="adG"></div>
@@ -717,7 +769,8 @@ var MODE="wc",free=0,wc=0,pub=0,seat=0,last=null,map=null,layer=null,marks=[],me
 var KO=/^ko/i.test(navigator.language||"");
 var KD={"Find restrooms near me":"내 주변 화장실 찾기","Locating...":"내 위치 찾는 중…","Free only":"무료만","Wheelchair":"휠체어","Public only":"공중화장실만",
 "Tap the button to see the nearest restrooms.":"위치를 켜면 가장 가까운 화장실이 바로 나옵니다.","Geolocation not supported.":"이 기기는 위치를 지원하지 않습니다.",
-"Location permission denied.":"위치 권한이 꺼져 있습니다.","Pick a city below.":"아래에서 도시를 고르세요.","You are here":"내 위치",
+"Location permission denied.":"위치 권한이 꺼져 있습니다.","Pick a city below.":"아래에서 도시를 고르세요.","You are here":"내 위치","Search a place — station, landmark, area":"장소 검색 — 역·명소·동네 (예: 하카타역, 上海 新天地)",
+"🔍 Search this area":"🔍 이 지역에서 다시 찾기","No place found.":"그런 곳을 못 찾았어요. 다르게 적어 보세요.","Search point":"검색한 곳",
 "Searching...":"찾는 중…","Not covered here yet.":"여기는 아직 데이터가 없습니다.","Nearest supported city: ":"가장 가까운 지원 도시: ",
 "Nothing within 4 km with these filters.":"이 조건으로 4km 안에 없습니다.","mapped":"곳 등록","Paid":"유료","Free":"무료","Reported":"제보","Baby":"기저귀대",
 "Public restroom":"공중화장실","min":"분","Request failed.":"요청 실패","+ Add a restroom you found here":"+ 여기 있는 화장실 제보하기","Restroom Finder":"화장실 레이다","My location":"내 위치","Inside venue":"매장·역 안","🚻 Restrooms":"🚻 화장실","💊 Pharmacies":"💊 약국","Find pharmacies near me":"내 주변 약국 찾기",
@@ -767,7 +820,7 @@ GO.onclick=function(){
   GO.disabled=true;GO.textContent=T("Locating...");
   navigator.geolocation.getCurrentPosition(function(p){
     GO.disabled=false;GO.textContent=GOTXT();
-    me=[p.coords.latitude,p.coords.longitude];
+    me=[p.coords.latitude,p.coords.longitude];SP=null;
     query(me[0],me[1],!!last);
   },function(){
     GO.disabled=false;GO.textContent=GOTXT();
@@ -781,6 +834,20 @@ document.getElementById("locb").onclick=function(e){e.stopPropagation();
   GO.onclick();};
 // 앱을 열면 바로 내 위치로 찾는다(버튼 누를 필요 없음)
 setTimeout(function(){GO.onclick();},250);
+/* 장소 검색 · 지도 옮겨서 '이 지역에서 다시 찾기' — 내 위치 말고 아무 데나 */
+var SP=null,PROG=0,HB=document.getElementById("hereb"),SQ=document.getElementById("sq"),SR=document.getElementById("sres");
+if(KO){SQ.placeholder=T(SQ.placeholder);HB.textContent=T(HB.textContent);}
+function goPlace(o){SP=[o.lat,o.lng,o.name];SR.innerHTML="";SQ.blur();HB.classList.remove("on");query(o.lat,o.lng,!!last);}
+document.getElementById("sbar").onsubmit=function(e){e.preventDefault();var q=SQ.value.trim();if(!q)return;
+  SR.innerHTML='<div class="msg" style="padding:10px">'+T("Searching...")+'</div>';
+  fetch("/api/gg/geo?q="+encodeURIComponent(q)).then(function(r){return r.json();}).then(function(d){
+    var it=(d&&d.items)||[];
+    if(!it.length){SR.innerHTML='<div class="msg" style="padding:10px">'+T("No place found.")+'</div>';return;}
+    if(it.length===1){goPlace(it[0]);return;}
+    SR.innerHTML="";it.forEach(function(o){var b=document.createElement("button");
+      b.innerHTML="📍 "+esc(o.name)+(o.sub?"<small>"+esc(o.sub)+"</small>":"");b.onclick=function(){goPlace(o);};SR.appendChild(b);});
+  }).catch(function(){SR.innerHTML='<div class="msg" style="padding:10px">'+T("Request failed.")+'</div>';});};
+HB.onclick=function(e){e.stopPropagation();if(!map)return;var c=map.getCenter();SP=[c.lat,c.lng,""];HB.classList.remove("on");query(c.lat,c.lng,true);};
 function drawMap(lat,lng,items){
   MAPEL.classList.add("on");
   if(!map){
@@ -794,10 +861,14 @@ function drawMap(lat,lng,items){
     tl.on("tileerror",function(){if(++te===3){map.removeLayer(tl);
       L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",{maxZoom:19}).addTo(map)}});
     L.control.zoom({position:"topright"}).addTo(map);
+    map.on("moveend",function(){if(PROG){PROG--;return;}if(!last)return;var c=map.getCenter();
+      if(Math.abs(c.lat-last[0])*111000>220||Math.abs(c.lng-last[1])*111000*Math.cos(c.lat*Math.PI/180)>220)HB.classList.add("on");});
   }
   if(layer)map.removeLayer(layer);
-  marks=[];
+  marks=[];HB.classList.remove("on");
   layer=L.layerGroup().addTo(map);
+  if(SP&&Math.abs(SP[0]-lat)<1e-6&&Math.abs(SP[1]-lng)<1e-6){L.marker([lat,lng],{icon:L.divIcon({className:"",html:'<div style="font-size:26px;line-height:26px">📍</div>',iconSize:[26,26],iconAnchor:[13,24]}),zIndexOffset:900})
+    .addTo(layer).bindPopup(esc(SP[2]||T("Search point")));}
   if(me){meMark=L.marker(me,{icon:L.divIcon({className:"",html:'<div class="me"></div>',iconSize:[18,18],iconAnchor:[9,9]}),zIndexOffset:1000})
     .addTo(layer).bindPopup(T("You are here"));}
   var pts=[[lat,lng]];
