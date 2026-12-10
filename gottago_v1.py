@@ -557,26 +557,88 @@ def gg_pharm():
 
 
 _GEOC = {}
+_GUA = {"User-Agent": "GottaGo/1.0 (+https://apps.kohganemultishop.org/gottago; ciuga7134@gmail.com)"}
+
+
+def _gjson(u, t=8):
+    return json.load(urllib.request.urlopen(urllib.request.Request(u, headers=_GUA), timeout=t))
+
+
+def _g_photon(q):
+    out = []
+    d = _gjson("https://photon.komoot.io/api/?" + urllib.parse.urlencode({"q": q, "limit": 5}))
+    for f in d.get("features") or []:
+        pr, co = f.get("properties") or {}, (f.get("geometry") or {}).get("coordinates") or []
+        if len(co) == 2 and pr.get("name"):
+            out.append({"lat": co[1], "lng": co[0], "name": pr["name"],
+                        "sub": ", ".join(x for x in [pr.get("district"), pr.get("city"), pr.get("country")] if x)})
+    return out
+
+
+def _g_wikidata(q, lang):
+    """위키데이터: '하카타역'·'신천지' 같은 한국어 이름도 바로 좌표로(역·명소·동네)."""
+    d = _gjson("https://www.wikidata.org/w/api.php?" + urllib.parse.urlencode(
+        {"action": "wbsearchentities", "search": q, "language": lang, "uselang": lang, "limit": 6, "format": "json"}))
+    ids = [x["id"] for x in d.get("search") or []]
+    if not ids:
+        return []
+    e = _gjson("https://www.wikidata.org/w/api.php?" + urllib.parse.urlencode(
+        {"action": "wbgetentities", "ids": "|".join(ids), "props": "claims|labels|descriptions",
+         "languages": lang + "|en", "format": "json"})).get("entities") or {}
+    out = []
+    for i in ids:
+        x = e.get(i) or {}
+        v = (((x.get("claims") or {}).get("P625") or [{}])[0].get("mainsnak") or {}).get("datavalue", {}).get("value") or {}
+        if v.get("latitude") is None:
+            continue
+        lb = (x.get("labels") or {})
+        ds = (x.get("descriptions") or {})
+        out.append({"lat": v["latitude"], "lng": v["longitude"],
+                    "name": (lb.get(lang) or lb.get("en") or {}).get("value", q),
+                    "sub": ((ds.get(lang) or ds.get("en") or {}).get("value") or "")[:60]})
+    return out
+
+
+def _g_nominatim(q):
+    out = []
+    for r in _gjson("https://nominatim.openstreetmap.org/search?" + urllib.parse.urlencode(
+            {"q": q, "format": "jsonv2", "limit": 5, "accept-language": "ko,en"})) or []:
+        nm = (r.get("display_name") or "").split(",")
+        out.append({"lat": float(r["lat"]), "lng": float(r["lon"]), "name": nm[0].strip(),
+                    "sub": ", ".join(x.strip() for x in nm[1:4])})
+    return out
 
 
 @gg_bp.route("/api/gg/geo")
 def gg_geo():
-    """장소 이름 → 좌표 후보(최대 5). 오픈스트리트맵 노미나팀 → (한국 이름이면) 네이버 지역검색으로 보탬."""
+    """장소 이름 → 좌표 후보(최대 6). 한글이면 위키데이터(외국 역·명소의 한국어 이름) 먼저,
+    그다음 포톤(오픈스트리트맵) → 노미나팀, 그래도 없으면 한국 안은 네이버 지역검색."""
     q = (request.args.get("q") or "").strip()[:80]
     if len(q) < 1:
         return jsonify({"ok": False, "error": "empty"}), 400
-    if q in _GEOC:
-        return jsonify({"ok": True, "items": _GEOC[q]})
-    out = []
     try:
-        import pig_local
-        for r in pig_local._nom("search", {"q": q, "format": "jsonv2", "limit": 5, "accept-language": "ko,en"}) or []:
-            nm = (r.get("display_name") or "").split(",")
-            out.append({"lat": float(r["lat"]), "lng": float(r["lon"]), "name": nm[0].strip(),
-                        "sub": ", ".join(x.strip() for x in nm[1:4])})
+        nla, nlo = [float(x) for x in (request.args.get("near") or "").split(",")[:2]]
     except Exception:
-        pass
-    if _re0.search(r"[가-힣]", q):
+        nla = nlo = None
+
+    def _near(items):                                 # 지금 있는(보던) 곳에서 300km 안을 먼저 — '텐진'이면 후쿠오카 텐진
+        if nla is None:
+            return items
+        return sorted(items, key=lambda o: 0 if (abs(o["lat"] - nla) < 2.7 and abs(o["lng"] - nlo) < 3.3) else 1)
+    if q in _GEOC:
+        return jsonify({"ok": True, "items": _near(_GEOC[q])})
+    ko = bool(_re0.search(r"[가-힣]", q))
+    lang = "ko" if ko else ("ja" if _re0.search(r"[ぁ-ゟ゠-ヿ]", q) else ("zh" if _re0.search(r"[一-鿿]", q) else "en"))
+    out = []
+    steps = ([("wd", lang), ("ph", None)] if ko else [("ph", None), ("wd", lang)]) + [("nm", None)]
+    for k, a in steps:
+        if len(out) >= 5:
+            break
+        try:
+            out += _g_wikidata(q, a) if k == "wd" else (_g_photon(q) if k == "ph" else (_g_nominatim(q) if not out else []))
+        except Exception:
+            continue
+    if ko and len(out) < 2:
         try:
             import pig_local
             for it in pig_local._naver("local", q, 5):
@@ -594,10 +656,11 @@ def gg_geo():
         seen.add(k)
         items.append(o)
     items = items[:6]
-    if len(_GEOC) > 500:
-        _GEOC.clear()
-    _GEOC[q] = items
-    return jsonify({"ok": True, "items": items})
+    if items:                                          # 빈 결과는 기억하지 않는다(일시 장애일 수 있음)
+        if len(_GEOC) > 500:
+            _GEOC.clear()
+        _GEOC[q] = items
+    return jsonify({"ok": True, "items": _near(items)})
 
 
 @gg_bp.route("/api/gg/cities")
@@ -840,7 +903,8 @@ if(KO){SQ.placeholder=T(SQ.placeholder);HB.textContent=T(HB.textContent);}
 function goPlace(o){SP=[o.lat,o.lng,o.name];SR.innerHTML="";SQ.blur();HB.classList.remove("on");query(o.lat,o.lng,!!last);}
 document.getElementById("sbar").onsubmit=function(e){e.preventDefault();var q=SQ.value.trim();if(!q)return;
   SR.innerHTML='<div class="msg" style="padding:10px">'+T("Searching...")+'</div>';
-  fetch("/api/gg/geo?q="+encodeURIComponent(q)).then(function(r){return r.json();}).then(function(d){
+  var nr=me||last;
+  fetch("/api/gg/geo?q="+encodeURIComponent(q)+(nr?"&near="+nr[0]+","+nr[1]:"")).then(function(r){return r.json();}).then(function(d){
     var it=(d&&d.items)||[];
     if(!it.length){SR.innerHTML='<div class="msg" style="padding:10px">'+T("No place found.")+'</div>';return;}
     if(it.length===1){goPlace(it[0]);return;}
