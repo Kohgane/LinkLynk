@@ -225,11 +225,18 @@ GO.onclick=function(){
   fillChips("c2");},{enableHighAccuracy:true,timeout:12000,maximumAge:60000});};
 /* place search + "search this area" (not only around me) */
 var HB=document.getElementById("hereb"),SQ=document.getElementById("sq"),SR=document.getElementById("sres"),HERE0=null;
+function photon(q,nr){return fetch("https://photon.komoot.io/api/?q="+encodeURIComponent(q)+"&limit=6"+(nr?"&lat="+nr[0]+"&lon="+nr[1]:""))
+  .then(function(r){return r.json();}).then(function(d){return (d.features||[]).filter(function(f){return f.properties&&f.properties.name;}).map(function(f){var p=f.properties;
+    return {lat:f.geometry.coordinates[1],lng:f.geometry.coordinates[0],name:p.name,sub:[p.district,p.city,p.state,p.country].filter(Boolean).slice(0,3).join(", ")};});})
+  .catch(function(){return [];});}
+function geoSearch(q,nr){var ko=/[가-힣]/.test(q);
+  var sv=fetch("/api/gg/geo?q="+encodeURIComponent(q)+(nr?"&near="+nr[0]+","+nr[1]:"")).then(function(r){return r.json();}).then(function(d){return (d&&d.items)||[];}).catch(function(){return [];});
+  return Promise.all([sv,photon(q,nr)]).then(function(x){var all=ko?x[0].concat(x[1]):x[1].concat(x[0]),seen={},out=[];
+    all.forEach(function(o){var k=o.lat.toFixed(3)+","+o.lng.toFixed(3);if(!seen[k]&&out.length<6){seen[k]=1;out.push(o);}});return out;});}
 function goPlace(o){SR.innerHTML="";SQ.blur();HB.classList.remove("on");HERE0=null;query(o.lat,o.lng);}
 document.getElementById("sbar").onsubmit=function(e){e.preventDefault();var q=SQ.value.trim();if(!q)return;
  SR.innerHTML='<div class="msg" style="padding:10px">Searching...</div>';
- fetch("/api/gg/geo?q="+encodeURIComponent(q)).then(function(r){return r.json();}).then(function(d){
-  var it=(d&&d.items)||[];
+ geoSearch(q,last).then(function(it){
   if(!it.length){SR.innerHTML='<div class="msg" style="padding:10px">No place found. Try another name.</div>';return;}
   if(it.length===1){goPlace(it[0]);return;}
   SR.innerHTML="";it.forEach(function(o){var b=document.createElement("button");
