@@ -101,7 +101,7 @@ threading.Thread(target=_cn_sync_loop, daemon=True).start()
 def metas():
     global _meta, _msig
     try:
-        sig = len([f for f in os.listdir(EXTRA) if f.endswith(".meta.json")])
+        sig = len([f for f in os.listdir(EXTRA) if f.endswith((".meta.json", ".metax.json"))])
     except Exception:
         sig = 0
     if _meta is None or sig != _msig:
@@ -146,9 +146,22 @@ def city_at(lat, lng):
     return best, bd
 
 
+def _pmt(key):
+    try:
+        return os.path.getmtime(os.path.join(EXTRA, key + ".plus.json"))
+    except Exception:
+        return 0
+
+
+_CMT = {}
+
+
 def load(key):
     with _lock:
+        if key in _cache and _CMT.get(key) != _pmt(key):   # 다른 워커가 덧입힘을 새로 받았으면 다시 읽는다
+            _cache.pop(key, None)
         if key not in _cache:
+            _CMT[key] = _pmt(key)
             p = os.path.join(DATA, "%s.json" % key)
             if not os.path.exists(p):
                 p = os.path.join(EXTRA, "%s.json" % key)
@@ -171,12 +184,15 @@ PAID_CC = {"FR", "IT", "ES", "CZ", "TH", "VN", "DE", "AT", "CH", "NL"}   # 공�
 
 
 def plus(key):
-    if key not in _PLUS:
+    mt = _pmt(key)
+    hit = _PLUS.get(key)
+    if not hit or hit[0] != mt:                       # 워커마다 따로 돌아서, 파일 시각으로 새것인지 본다
         try:
-            _PLUS[key] = json.load(open(os.path.join(EXTRA, key + ".plus.json"), encoding="utf-8"))
+            hit = (mt, json.load(open(os.path.join(EXTRA, key + ".plus.json"), encoding="utf-8")))
         except Exception:
-            _PLUS[key] = {}
-    return _PLUS[key]
+            hit = (mt, {})
+        _PLUS[key] = hit
+    return hit[1]
 
 
 def _plus_merge(key, rows):
