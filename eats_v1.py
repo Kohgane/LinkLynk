@@ -148,7 +148,13 @@ button{font:inherit;cursor:pointer}
 .f{display:flex;gap:7px;margin:12px 0 0;flex-wrap:wrap}
 .f button{background:#141a24;border:1px solid #24303f;color:#9fb0c2;border-radius:999px;padding:7px 13px;font-size:12.5px}
 .f button.on{background:#33260f;border-color:#e0a04a;color:#f5d29a}
-#map{height:240px;border-radius:14px;margin-top:14px;display:none;background:#141a24}
+#map{height:240px;border-radius:14px;margin-top:14px;display:none;background:#141a24;position:relative}
+.sbar{display:flex;gap:6px;margin-top:10px}.sbar input{flex:1;min-width:0;background:#141a24;border:1px solid #24303f;color:#e8eef5;border-radius:11px;padding:11px 12px;font-size:14px}
+.sbar button{background:#141a24;border:1px solid #6b5326;color:#f0c78a;border-radius:11px;padding:0 14px;font-size:16px}
+#sres button{display:block;width:100%;text-align:left;background:#0f1520;border:1px solid #1d2632;color:#cfd8e3;border-radius:10px;padding:9px 11px;margin-top:5px;font-size:13.5px}
+#sres small{color:#7f8ea0;margin-left:6px}
+.hereb{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:800;display:none;background:#0f1520;border:1px solid #6b5326;color:#f0c78a;border-radius:999px;padding:8px 14px;font-size:13px;font-weight:600;white-space:nowrap}
+.hereb.on{display:block}
 #map.on{display:block}
 .city{color:#7f8ea0;font-size:12px;margin:14px 0 4px}
 .card{padding:13px 2px;border-bottom:1px solid #18202b;cursor:pointer}
@@ -169,9 +175,11 @@ button{font:inherit;cursor:pointer}
 </style></head><body><div class="wrap">
 <div class="hd"><button class="back" id="back" aria-label="Back">&#8592;</button><h1>Local Bites</h1></div>
 <p class="sub">Eat &amp; drink spots picked by travellers &mdash; not by ads</p>
+<form class="sbar" id="sbar"><input id="sq" type="search" enterkeyhint="search" autocomplete="off" placeholder="Search a place — area, station, landmark"><button type="submit" aria-label="Search">🔍</button></form>
+<div id="sres"></div>
 <button class="go" id="go">Find places near me</button>
 <div class="f"><button id="feat">Food</button><button id="fdrink">Drinks</button></div>
-<div id="map"></div>
+<div id="map"><button class="hereb" id="hereb">🔍 Search this area</button></div>
 <div id="out"><div class="msg">Tap the button or pick a city.<div class="chips" id="chips"></div></div></div>
 <p class="foot">Text and locations from <a href="https://en.wikivoyage.org/" target="_blank" rel="noopener">Wikivoyage</a>,
 licensed <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>.
@@ -215,15 +223,30 @@ GO.onclick=function(){
   GO.disabled=false;GO.textContent="Find places near me";
   OUT.innerHTML='<div class="msg">Location denied. Pick a city.<div class="chips" id="c2"></div></div>';
   fillChips("c2");},{enableHighAccuracy:true,timeout:12000,maximumAge:60000});};
+/* place search + "search this area" (not only around me) */
+var HB=document.getElementById("hereb"),SQ=document.getElementById("sq"),SR=document.getElementById("sres"),HERE0=null;
+function goPlace(o){SR.innerHTML="";SQ.blur();HB.classList.remove("on");HERE0=null;query(o.lat,o.lng);}
+document.getElementById("sbar").onsubmit=function(e){e.preventDefault();var q=SQ.value.trim();if(!q)return;
+ SR.innerHTML='<div class="msg" style="padding:10px">Searching...</div>';
+ fetch("/api/gg/geo?q="+encodeURIComponent(q)).then(function(r){return r.json();}).then(function(d){
+  var it=(d&&d.items)||[];
+  if(!it.length){SR.innerHTML='<div class="msg" style="padding:10px">No place found. Try another name.</div>';return;}
+  if(it.length===1){goPlace(it[0]);return;}
+  SR.innerHTML="";it.forEach(function(o){var b=document.createElement("button");
+   b.innerHTML="📍 "+esc(o.name)+(o.sub?"<small>"+esc(o.sub)+"</small>":"");b.onclick=function(){goPlace(o);};SR.appendChild(b);});
+ }).catch(function(){SR.innerHTML='<div class="msg" style="padding:10px">Request failed.</div>';});};
+HB.onclick=function(e){e.stopPropagation();if(!map)return;var c=map.getCenter();HB.classList.remove("on");HERE0=null;query(c.lat,c.lng,true);};
 function drawMap(lat,lng,items){
- MAPEL.classList.add("on");
+ MAPEL.classList.add("on");HB.classList.remove("on");
  if(!map){map=L.map("map",{zoomControl:false,attributionControl:false}).setView([lat,lng],15);
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19}).addTo(map);
-  L.control.zoom({position:"topright"}).addTo(map);}
+  L.control.zoom({position:"topright"}).addTo(map);
+  map.on("moveend",function(){if(!last)return;var c=map.getCenter();
+   if(Math.abs(c.lat-last[0])*111000>250||Math.abs(c.lng-last[1])*111000*Math.cos(c.lat*Math.PI/180)>250)HB.classList.add("on");});}
  if(layer)map.removeLayer(layer);
  marks=[];layer=L.layerGroup().addTo(map);
  L.circleMarker([lat,lng],{radius:7,color:"#f0c78a",fillColor:"#e0a04a",fillOpacity:1,weight:2})
-  .addTo(layer).bindPopup("You are here");
+  .addTo(layer).bindPopup("Search center");
  var pts=[[lat,lng]];
  items.forEach(function(it){
   marks.push(L.marker([it.lat,it.lng]).addTo(layer)
