@@ -900,12 +900,19 @@ setTimeout(function(){GO.onclick();},250);
 /* 장소 검색 · 지도 옮겨서 '이 지역에서 다시 찾기' — 내 위치 말고 아무 데나 */
 var SP=null,PROG=0,HB=document.getElementById("hereb"),SQ=document.getElementById("sq"),SR=document.getElementById("sres");
 if(KO){SQ.placeholder=T(SQ.placeholder);HB.textContent=T(HB.textContent);}
+function photon(q,nr){return fetch("https://photon.komoot.io/api/?q="+encodeURIComponent(q)+"&limit=6"+(nr?"&lat="+nr[0]+"&lon="+nr[1]:""))
+  .then(function(r){return r.json();}).then(function(d){return (d.features||[]).filter(function(f){return f.properties&&f.properties.name;}).map(function(f){var p=f.properties;
+    return {lat:f.geometry.coordinates[1],lng:f.geometry.coordinates[0],name:p.name,sub:[p.district,p.city,p.state,p.country].filter(Boolean).slice(0,3).join(", ")};});})
+  .catch(function(){return [];});}
+function geoSearch(q,nr){var ko=/[가-힣]/.test(q);
+  var sv=fetch("/api/gg/geo?q="+encodeURIComponent(q)+(nr?"&near="+nr[0]+","+nr[1]:"")).then(function(r){return r.json();}).then(function(d){return (d&&d.items)||[];}).catch(function(){return [];});
+  return Promise.all([sv,photon(q,nr)]).then(function(x){var all=ko?x[0].concat(x[1]):x[1].concat(x[0]),seen={},out=[];
+    all.forEach(function(o){var k=o.lat.toFixed(3)+","+o.lng.toFixed(3);if(!seen[k]&&out.length<6){seen[k]=1;out.push(o);}});return out;});}
 function goPlace(o){SP=[o.lat,o.lng,o.name];SR.innerHTML="";SQ.blur();HB.classList.remove("on");query(o.lat,o.lng,!!last);}
 document.getElementById("sbar").onsubmit=function(e){e.preventDefault();var q=SQ.value.trim();if(!q)return;
   SR.innerHTML='<div class="msg" style="padding:10px">'+T("Searching...")+'</div>';
   var nr=me||last;
-  fetch("/api/gg/geo?q="+encodeURIComponent(q)+(nr?"&near="+nr[0]+","+nr[1]:"")).then(function(r){return r.json();}).then(function(d){
-    var it=(d&&d.items)||[];
+  geoSearch(q,nr).then(function(it){
     if(!it.length){SR.innerHTML='<div class="msg" style="padding:10px">'+T("No place found.")+'</div>';return;}
     if(it.length===1){goPlace(it[0]);return;}
     SR.innerHTML="";it.forEach(function(o){var b=document.createElement("button");
