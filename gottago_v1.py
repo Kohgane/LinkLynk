@@ -434,8 +434,16 @@ def gg_near():
     # 공중화장실을 앞으로 — 매장 안 화장실은 250m 더 먼 것처럼 친다(뭘 사야 하나 부담, 테스트플라이트 피드백)
     out.sort(key=lambda x: x[0] + (250 if x[1].get("ty") == "poi" else 0))
     items = []
-    for d, t in out[:20]:
-        items.append({"lat": t["lat"], "lng": t["lng"], "label": ident(t),
+    seenlb = set()
+    for d, t in out:
+        if len(items) >= 20:
+            break
+        lb = _re0.sub(r"(역|駅|站|\s*Station)역 · ", "역 · ", ident(t))   # '하카타 역역' → '하카타 역'
+        if t.get("ty") == "poi" and lb:                # 같은 역·매장이 노선마다 여러 번 찍힌 것(300m 안 같은 이름)은 가까운 하나만
+            if any(x[0] == lb and abs(x[1] - t["lat"]) < 0.003 and abs(x[2] - t["lng"]) < 0.0035 for x in seenlb):
+                continue
+            seenlb.add((lb, t["lat"], t["lng"]))
+        items.append({"lat": t["lat"], "lng": t["lng"], "label": lb,
                       "user": 1 if t.get("ty") == "user" else 0,
                       "poi": 1 if t.get("ty") == "poi" else 0,
                       "fee": t.get("fee", 0), "h24": t.get("h24", 0),
