@@ -180,7 +180,7 @@ _PLUS = {}
 _JUNK = _re0.compile(r"水果|鲜花|五金|日用|便利店|超市|小卖|烟酒|杂货|批发|副食|文具|母婴|服装|维修|修理|ร้าน|ซ่อม|repair|hardware|bakery|pharmacy", _re0.I)
 SEATCC = {"CN", "HK", "MO", "TW", "JP", "TH", "VN", "SG"}       # 쪼그려 변기가 흔한 곳 — 좌변기 여부를 보여 준다
 FREE_CC = {"CN", "JP", "TW", "HK", "MO", "SG", "KR", "US", "CA", "AU"}   # 공중화장실이 보통 무료
-PAID_CC = {"FR", "IT", "ES", "CZ", "TH", "VN", "DE", "AT", "CH", "NL"}   # 공중화장실이 유료인 경우가 흔함
+PAID_CC = {"FR", "IT", "ES", "CZ", "VN", "DE", "AT", "CH", "NL"}   # 태국은 몰·역이 무료라 빼두고 모름으로   # 공중화장실이 유료인 경우가 흔함
 
 
 def plus(key):
