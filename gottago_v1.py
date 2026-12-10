@@ -3,6 +3,7 @@
    toilets_world/<city>.json 을 도시 단위 지연 로드. toilet.py 는 건드리지 않는다.
 """
 import json, math, os, threading
+import re as _re0
 from flask import Blueprint, request, jsonify, Response, send_from_directory
 
 gg_bp = Blueprint("gottago", __name__)
@@ -91,7 +92,7 @@ def _cn_sync_loop():
             _cn_sync_once()
         except Exception:
             pass
-        _t.sleep(6 * 3600)
+        _t.sleep(3600)                                 # 1시간마다 — 오라클이 새로 모은 덧입힘을 빨리 받는다
 
 
 threading.Thread(target=_cn_sync_loop, daemon=True).start()
@@ -163,6 +164,7 @@ def load(key):
 
 
 _PLUS = {}
+_JUNK = _re0.compile(r"水果|鲜花|五金|日用|便利店|超市|小卖|烟酒|杂货|批发|副食|文具|母婴|服装|维修|修理|ร้าน|ซ่อม|repair|hardware|bakery|pharmacy", _re0.I)
 SEATCC = {"CN", "HK", "MO", "TW", "JP", "TH", "VN", "SG"}       # 쪼그려 변기가 흔한 곳 — 좌변기 여부를 보여 준다
 FREE_CC = {"CN", "JP", "TW", "HK", "MO", "SG", "KR", "US", "CA", "AU"}   # 공중화장실이 보통 무료
 PAID_CC = {"FR", "IT", "ES", "CZ", "TH", "VN", "DE", "AT", "CH", "NL"}   # 공중화장실이 유료인 경우가 흔함
@@ -405,6 +407,8 @@ def gg_near():
         if acc_only and "휠체어" not in (t.get("access") or ""):
             continue
         if pub_only and t.get("ty") == "poi":
+            continue
+        if t.get("ty") == "poi" and _JUNK.search(t.get("name") or ""):   # 과일가게·수리점 같은 가짜 '쇼핑몰'
             continue
         dy = (t["lat"] - lat) * 111320.0
         dx = (t["lng"] - lng) * 111320.0 * coslat
