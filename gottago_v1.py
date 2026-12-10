@@ -51,6 +51,33 @@ def _cn_sync_once():
             added += 1
         except Exception:
             continue
+    for it in idx:                                     # GGPLUS1210: 좌변기·유무료·편의점·약국 덧입힘(모든 도시)
+        nm = it.get("name") or ""
+        if not (nm.endswith(".plus.json") or nm.endswith(".metax.json")):
+            continue
+        mp = os.path.join(EXTRA, nm)
+        sig = "%s|%s" % (it.get("mtime"), it.get("size"))
+        try:
+            if os.path.exists(mp) and open(mp + ".sig").read() == sig:
+                continue
+        except Exception:
+            pass
+        try:
+            j = json.loads(get(CN_SRC + nm))
+            if not isinstance(j, dict):
+                continue
+            tmp = mp + ".%d.tmp" % os.getpid()
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(j, f, ensure_ascii=False)
+            os.replace(tmp, mp)
+            with open(mp + ".sig", "w") as f:
+                f.write(sig)
+            with _lock:
+                _cache.pop(nm.split(".")[0], None)
+                _PLUS.pop(nm.split(".")[0], None)
+            added += 1
+        except Exception:
+            continue
     if added:
         _meta = None
     return added
@@ -90,6 +117,14 @@ def metas():
                             pass
             except Exception:
                 pass
+        for m in out:                                   # GGPLUS1210: 범위 넓힌 도시(후쿠오카 등)
+            try:
+                x = json.load(open(os.path.join(EXTRA, m["key"] + ".metax.json"), encoding="utf-8"))
+                if len(x.get("bbox") or []) == 4:
+                    m["bbox"] = x["bbox"]
+                    m["count"] = max(int(m.get("count") or 0), int(m.get("count") or 0) + int(x.get("count") or 0))
+            except Exception:
+                pass
         _meta = out
     return _meta
 
@@ -120,10 +155,77 @@ def load(key):
                 _cache[key] = json.load(open(p, encoding="utf-8"))
             except Exception:
                 _cache[key] = []
+            _cache[key] = _plus_merge(key, _cache[key])
             if len(_cache) > 6:                      # 메모리 보호: 6개 도시만 상주
                 for k in list(_cache)[:-6]:
                     _cache.pop(k, None)
         return _cache[key]
+
+
+_PLUS = {}
+SEATCC = {"CN", "HK", "MO", "TW", "JP", "TH", "VN", "SG"}       # 쪼그려 변기가 흔한 곳 — 좌변기 여부를 보여 준다
+FREE_CC = {"CN", "JP", "TW", "HK", "MO", "SG", "KR", "US", "CA", "AU"}   # 공중화장실이 보통 무료
+PAID_CC = {"FR", "IT", "ES", "CZ", "TH", "VN", "DE", "AT", "CH", "NL"}   # 공중화장실이 유료인 경우가 흔함
+
+
+def plus(key):
+    if key not in _PLUS:
+        try:
+            _PLUS[key] = json.load(open(os.path.join(EXTRA, key + ".plus.json"), encoding="utf-8"))
+        except Exception:
+            _PLUS[key] = {}
+    return _PLUS[key]
+
+
+def _plus_merge(key, rows):
+    px = plus(key)
+    if not px:
+        return rows
+    tag = px.get("tag") or {}
+    have = set()
+    for r in rows:
+        k5 = "%.5f,%.5f" % (r["lat"], r["lng"])
+        x = tag.get(k5)
+        if x:
+            if x.get("seat"):
+                r["seat"] = x["seat"]
+            if x.get("feek"):
+                r["feek"] = x["feek"]
+        have.add((round(r["lat"], 4), round(r["lng"], 4)))
+    for a in px.get("add") or []:
+        k4 = (round(a["lat"], 4), round(a["lng"], 4))
+        if k4 in have:
+            continue
+        have.add(k4)
+        rows.append(a)
+    return rows
+
+
+def feek_of(t, cc):
+    """유무료 표시: free/paid(확인) · cust(매장 손님용) · free?(보통 무료) · paid?(유료일 수 있음) · ''(모름)"""
+    k = t.get("feek") or ""
+    if k:
+        return k
+    if t.get("fee"):
+        return "paid"
+    if t.get("ty") == "poi":
+        return "cust"
+    if cc in FREE_CC:
+        return "free?"
+    if cc in PAID_CC:
+        return "paid?"
+    return ""
+
+
+def seat_of(t, cc, srep):
+    """좌변기: y(있음) · l(있을 듯) · n(쪼그려만) · ''(모름). 사용자 제보가 데이터를 이긴다."""
+    v = srep.get("%.4f,%.4f" % (t["lat"], t["lng"])) if srep else None
+    if v:
+        if v.get("y", 0) > v.get("n", 0):
+            return "y"
+        if v.get("n", 0) > v.get("y", 0):
+            return "n"
+    return t.get("seat") or ""
 
 
 def ident(r):
@@ -174,6 +276,22 @@ def gg_report():
     m, dist = city_at(lat, lng)
     if m is None or dist > 0:
         return jsonify({"ok": False, "error": "outside covered cities"}), 400
+    if d.get("kind") == "seat":                       # 좌변기 있음/없음 제보(그 자리 화장실 좌표)
+        v = "y" if d.get("v") == "y" else "n"
+        k = "%.4f,%.4f" % (lat, lng)
+        with _rlock:
+            r = reps()
+            sm = r.setdefault("seat", {})
+            c = sm.setdefault(k, {"y": 0, "n": 0})
+            c[v] = int(c.get(v, 0)) + 1
+            if len(sm) > 20000:
+                for kk in list(sm)[:2000]:
+                    sm.pop(kk, None)
+            try:
+                _sb("POST", json.dumps(r, ensure_ascii=False).encode())
+            except Exception:
+                return jsonify({"ok": False, "error": "save failed"}), 502
+        return jsonify({"ok": True, "seat": "y" if c["y"] > c["n"] else ("n" if c["n"] > c["y"] else "")})
     name = (d.get("name") or "").strip()[:40]
     fee = 1 if d.get("fee") else 0
     wc = 1 if d.get("wc") else 0
@@ -198,6 +316,9 @@ def gg_report():
 
 # ── 한국(서울 포함 전국): 국내 앱용 toilet.py 데이터를 그대로 빌려 쓴다(읽기만) ──
 def _in_kr(lat, lng):
+    # 후쿠오카·쓰시마·시모노세키(위도 34.85 아래, 경도 129.2 동쪽)는 일본 — 예전엔 한국으로 잘못 잡혀 후쿠오카가 안 나왔다
+    if lat < 34.85 and lng > 129.2:
+        return False
     return 33.0 <= lat <= 38.7 and 124.5 <= lng <= 131.9
 
 
@@ -230,6 +351,7 @@ def _kr_near(lat, lng):
                       "wc": 1 if "휠체어" in acc else 0,
                       "baby": 1 if "기저귀" in acc else 0,
                       "dist": t.get("dist", 0), "walk": t.get("walk", 1),
+                      "feek": "paid" if t.get("fee") else ("cust" if t.get("ty") in _STORE else "free?"),
                       "open": t.get("open", ""), "open_label": t.get("open_label", "")})
     # 공중화장실을 앞으로 — 매장 화장실은 200m 더 먼 것처럼(테스트플라이트 피드백: 뭘 사야 할 것 같아 부담)
     items.sort(key=lambda it: it["dist"] + (200 if it["poi"] else 0) + (1500 if it["open"] == "closed" else 0))
@@ -268,9 +390,17 @@ def gg_near():
     free_only = request.args.get("free") == "1"
     acc_only = request.args.get("wc") == "1"
     pub_only = request.args.get("pub") == "1"
+    seat_only = request.args.get("seat") == "1"
+    cc = m.get("cc", "")
+    try:
+        srep = reps().get("seat") or {}
+    except Exception:
+        srep = {}
     out = []
     for t in rows:
-        if free_only and t.get("fee"):
+        if free_only and (t.get("fee") or feek_of(t, cc) in ("paid", "paid?")):
+            continue
+        if seat_only and cc in SEATCC and seat_of(t, cc, srep) not in ("y", "l"):
             continue
         if acc_only and "휠체어" not in (t.get("access") or ""):
             continue
@@ -291,9 +421,11 @@ def gg_near():
                       "fee": t.get("fee", 0), "h24": t.get("h24", 0),
                       "wc": 1 if "휠체어" in (t.get("access") or "") else 0,
                       "baby": 1 if "기저귀" in (t.get("access") or "") else 0,
+                      "feek": feek_of(t, cc), "seat": seat_of(t, cc, srep) if cc in SEATCC else "",
+                      "seatcc": 1 if cc in SEATCC else 0,
                       "dist": int(d), "walk": max(1, int(d / 75))})
     return jsonify({"ok": True, "covered": True, "city": m["label"],
-                    "cc": m.get("cc", ""), "total": len(rows), "items": items})
+                    "cc": cc, "total": len(rows), "items": items})
 
 
 _PH_CACHE = {}
@@ -302,7 +434,8 @@ _OVP = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.system
 
 
 def _ph_osm(lat, lng, rad=2500):
-    q = '[out:json][timeout:20];nwr["amenity"="pharmacy"](around:%d,%f,%f);out center 80;' % (rad, lat, lng)
+    q = ('[out:json][timeout:20];(nwr["amenity"="pharmacy"](around:%d,%f,%f);nwr["shop"="chemist"](around:%d,%f,%f);'
+         'nwr["healthcare"="pharmacy"](around:%d,%f,%f););out center 120;') % (rad, lat, lng, rad, lat, lng, rad, lat, lng)
     data = ("data=" + urllib.parse.quote(q)).encode()
     for u in _OVP:
         try:
@@ -318,7 +451,8 @@ def _ph_osm(lat, lng, rad=2500):
                 oh = tg.get("opening_hours", "")
                 out.append({"lat": la, "lng": lo, "label": tg.get("name:ko") or tg.get("name") or tg.get("name:en") or "",
                             "oh": oh[:60], "h24": 1 if oh.strip() == "24/7" else 0,
-                            "rx": 1 if tg.get("dispensing") == "yes" else 0, "tel": tg.get("phone", "")[:20]})
+                            "rx": 1 if (tg.get("dispensing") == "yes" or tg.get("amenity") == "pharmacy") else 0,
+                            "drug": 1 if tg.get("shop") == "chemist" else 0, "tel": tg.get("phone", "")[:20]})
             return out
         except Exception:
             continue
@@ -367,6 +501,13 @@ def gg_pharm():
         rows = hit[1]
     else:
         rows = _ph_osm(lat, lng)
+        try:                                          # GGPLUS1210: 도시별로 미리 모은 약국(중국처럼 실시간 OSM 이 막히거나 빈 곳)
+            cm, cd = city_at(lat, lng)
+            if cm is not None and cd == 0:
+                have = {(round(r["lat"], 4), round(r["lng"], 4)) for r in rows}
+                rows += [r for r in (plus(cm["key"]).get("ph") or []) if (round(r["lat"], 4), round(r["lng"], 4)) not in have]
+        except Exception:
+            pass
         if _in_kr(lat, lng):
             have = {(round(r["lat"], 3), round(r["lng"], 3)) for r in rows}
             rows += [r for r in _ph_naver(lat, lng) if (round(r["lat"], 3), round(r["lng"], 3)) not in have]
@@ -383,7 +524,8 @@ def gg_pharm():
     out.sort(key=lambda x: x["dist"])
     if request.args.get("h24") == "1":
         out = [x for x in out if x["h24"]]
-    return jsonify({"ok": True, "covered": True, "city": "", "total": len(rows), "items": out[:20], "kind": "pharm"})
+    return jsonify({"ok": True, "covered": True, "city": "", "total": len(rows), "items": out[:20], "kind": "pharm",
+                    "cn": 1 if (18 < lat < 53.6 and 73.5 < lng < 135 and not (22.1 < lat < 22.6 and 113.8 < lng < 114.45)) else 0})
 
 
 @gg_bp.route("/api/gg/cities")
@@ -509,6 +651,12 @@ button{font:inherit;cursor:pointer}
 .add:active{background:#1a2430}
 .ptag{background:#2a2312;border-color:#5c4a1f;color:#e6c46c}
 .utag{background:#122a1e;border-color:#1f5c46;color:#6cd6a0}
+.st-y{background:#122a1e;border-color:#1f5c46;color:#6cd6a0}.st-l{background:#16231c;border-color:#2c4a3a;color:#9fd8b8}
+.st-n{background:#2a1616;border-color:#5c2626;color:#f08c8c}.st-u{color:#8b98a8}
+.fr{background:#122030;border-color:#24506f;color:#8cc8f0}.pd{background:#2a2312;border-color:#5c4a1f;color:#e6c46c}
+.sv{display:inline-block;margin:4px 6px 0 0;font-size:11.5px;color:#9fb0c2;border:1px dashed #35485f;border-radius:6px;padding:1px 7px;cursor:pointer}
+.mapq{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:10px}
+.mapq a{background:#141a24;border:1px solid #24303f;color:#9fb0c2;border-radius:999px;padding:6px 12px;font-size:12px;text-decoration:none}
 .foot{color:#5d6b7c;font-size:11px;margin-top:22px;line-height:1.6}
 .foot a{color:#5f9fe0}
 </style></head><body><div class="wrap">
@@ -519,7 +667,7 @@ button{font:inherit;cursor:pointer}
 <p class="sub">Restroom Finder</p>
 <div class="f" id="modeR"><button id="mWc" class="on">🚻 Restrooms</button><button id="mPh">💊 Pharmacies</button></div>
 <button class="go" id="go">Find restrooms near me</button>
-<div class="f"><button id="ffree">Free only</button><button id="fwc">Wheelchair</button><button id="fpub">Public only</button></div>
+<div class="f"><button id="ffree">Free only</button><button id="fwc">Wheelchair</button><button id="fpub">Public only</button><button id="fseat">Seated toilet only</button></div>
 <div id="map"><button class="locb" id="locb" aria-label="My location" title="My location">&#10148;</button></div>
 <button class="add" id="addBtn">+ Add a restroom you found here</button>
 <div id="out"><div class="msg">Tap the button to see the nearest restrooms.<div class="chips" id="chips"></div></div></div>
@@ -537,7 +685,7 @@ button{font:inherit;cursor:pointer}
 <script>
 var OUT=document.getElementById("out"),GO=document.getElementById("go"),BACK=document.getElementById("back");
 var MAPEL=document.getElementById("map");
-var MODE="wc",free=0,wc=0,pub=0,last=null,map=null,layer=null,marks=[],me=null,meMark=null;
+var MODE="wc",free=0,wc=0,pub=0,seat=0,last=null,map=null,layer=null,marks=[],me=null,meMark=null;
 var KO=/^ko/i.test(navigator.language||"");
 var KD={"Find restrooms near me":"내 주변 화장실 찾기","Locating...":"내 위치 찾는 중…","Free only":"무료만","Wheelchair":"휠체어","Public only":"공중화장실만",
 "Tap the button to see the nearest restrooms.":"위치를 켜면 가장 가까운 화장실이 바로 나옵니다.","Geolocation not supported.":"이 기기는 위치를 지원하지 않습니다.",
@@ -545,7 +693,10 @@ var KD={"Find restrooms near me":"내 주변 화장실 찾기","Locating...":"�
 "Searching...":"찾는 중…","Not covered here yet.":"여기는 아직 데이터가 없습니다.","Nearest supported city: ":"가장 가까운 지원 도시: ",
 "Nothing within 4 km with these filters.":"이 조건으로 4km 안에 없습니다.","mapped":"곳 등록","Paid":"유료","Free":"무료","Reported":"제보","Baby":"기저귀대",
 "Public restroom":"공중화장실","min":"분","Request failed.":"요청 실패","+ Add a restroom you found here":"+ 여기 있는 화장실 제보하기","Restroom Finder":"화장실 레이다","My location":"내 위치","Inside venue":"매장·역 안","🚻 Restrooms":"🚻 화장실","💊 Pharmacies":"💊 약국","Find pharmacies near me":"내 주변 약국 찾기",
-"Pharmacy":"약국","Rx":"처방조제","24h only":"24시간만","No pharmacy found within 4 km.":"4km 안에 약국을 못 찾았습니다.","Hours":"영업","Street view":"📷 입구 보기","Open in map app":"지도 앱에서 크게"};
+"Pharmacy":"약국","Rx":"처방조제","Seated toilet only":"좌변기만","Seated toilet":"🚽 좌변기 있음","Seated likely":"🚽 좌변기 있을 듯",
+"Squat only":"⚠ 쪼그려 변기만","Seat unknown":"좌변기 모름","Usually free":"보통 무료","May be paid":"유료일 수 있음","Customers":"손님용(구매 권장)",
+"Seated toilet here?":"좌변기 있었나요?","Yes":"있어요","No, squat only":"없어요(쪼그려만)","Thanks!":"고마워요! 바로 반영했어요","Drugstore":"드럭스토어",
+"Search pharmacies in map app":"지도 앱에서 약국 검색","Pharmacies near you (map apps)":"지도 앱으로 바로 찾기","24h only":"24시간만","No pharmacy found within 4 km.":"4km 안에 약국을 못 찾았습니다.","Hours":"영업","Street view":"📷 입구 보기","Open in map app":"지도 앱에서 크게"};
 function T(t){return KO&&KD[t]?KD[t]:t;}
 function esc(t){var d=document.createElement("div");d.textContent=t==null?"":t;return d.innerHTML;}
 function home(){
@@ -566,7 +717,7 @@ function fillChips(id){
 }
 fillChips("chips");
 if(KO){document.documentElement.lang="ko";GO.textContent=T(GO.textContent);
-  ["ffree","fwc","fpub"].forEach(function(id){var b=document.getElementById(id);b.textContent=T(b.textContent);});
+  ["ffree","fwc","fpub","fseat"].forEach(function(id){var b=document.getElementById(id);b.textContent=T(b.textContent);});
   var ab=document.getElementById("addBtn");ab.textContent=T(ab.textContent);
   var sb=document.querySelector(".sub");if(sb)sb.textContent=T(sb.textContent);}
 BACK.onclick=function(){ if(history.state&&history.state.r){history.back();} else {home();} };
@@ -576,12 +727,13 @@ function tg(id,set){var b=document.getElementById(id);
 tg("ffree",function(){free=free?0:1;});
 var GOTXT=function(){return MODE==="ph"?T("Find pharmacies near me"):T("Find restrooms near me");};
 function setMode(m){MODE=m;document.getElementById("mWc").classList.toggle("on",m==="wc");document.getElementById("mPh").classList.toggle("on",m==="ph");
-  GO.textContent=GOTXT();var fw=document.getElementById("fwc");fw.style.display=m==="ph"?"none":"";document.getElementById("fpub").style.display=m==="ph"?"none":"";
+  GO.textContent=GOTXT();var fw=document.getElementById("fwc");fw.style.display=m==="ph"?"none":"";document.getElementById("fpub").style.display=m==="ph"?"none":"";document.getElementById("fseat").style.display=m==="ph"?"none":"";
   document.getElementById("ffree").textContent=m==="ph"?T("24h only"):T("Free only");
   document.getElementById("addBtn").style.display=m==="ph"?"none":"";if(last)query(last[0],last[1],true);}
 ["mWc","mPh"].forEach(function(id){var b=document.getElementById(id);if(KO)b.textContent=T(b.textContent);b.onclick=function(){setMode(id==="mPh"?"ph":"wc");};});
 tg("fwc",function(){wc=wc?0:1;});
 tg("fpub",function(){pub=pub?0:1;});
+tg("fseat",function(){seat=seat?0:1;});
 GO.onclick=function(){
   if(!navigator.geolocation){OUT.innerHTML='<div class="msg">'+T("Geolocation not supported.")+'</div>';return;}
   GO.disabled=true;GO.textContent=T("Locating...");
@@ -720,17 +872,41 @@ function rvTencent(it){var tk=RVN,g=inCN(it.lat,it.lng)?gcj(it.lat,it.lng):[it.l
 function rv(it){var my=++RVN,p=pipEl("pip");p.classList.add("on");if(!PIPW)pipSize(Math.min(innerWidth*0.72,420));
   pipEl("pipT").textContent="📷 "+(it.label||T(MODE==="ph"?"Pharmacy":"Public restroom"))+" · "+it.dist+"m";
   if(PV){try{PV.destroy()}catch(e){}PV=null;}pipEl("pipV").innerHTML="";pipEl("pipS").textContent="";pipMsg(KO?"거리 사진 불러오는 중…":"Loading street view…");
-  var kr=it.lat>33&&it.lat<38.7&&it.lng>124.5&&it.lng<131.9;
+  var kr=it.lat>33&&it.lat<38.7&&it.lng>124.5&&it.lng<131.9&&!(it.lat<34.85&&it.lng>129.2);
   var tries=kr?[rvNaver,rvTencent]:(inCN(it.lat,it.lng)?[rvTencent,rvNaver]:[rvNaver,rvTencent]);
   (function nx(i){if(my!==RVN)return;if(i>=tries.length){pipMsg(KO?"이 근처는 거리 사진이 아직 없습니다. 지도의 핀 위치를 참고해 주세요.":"No street photo near here yet. Use the map pin.");return;}
     tries[i](it).then(function(ok){if(!ok)nx(i+1);}).catch(function(){nx(i+1);});})(0);}
 document.getElementById("rvC").onclick=function(){document.getElementById("rvM").classList.remove("on");document.getElementById("rvV").innerHTML="";};
+/* 유무료·좌변기 표시 + 좌변기 제보 */
+function feeTag(it){var k=it.feek||(it.fee?"paid":"");
+  if(k==="paid")return '<span class="tag pd">'+T("Paid")+'</span>';
+  if(k==="free")return '<span class="tag fr">'+T("Free")+'</span>';
+  if(k==="free?")return '<span class="tag fr">'+T("Usually free")+'</span>';
+  if(k==="paid?")return '<span class="tag pd">'+T("May be paid")+'</span>';
+  if(k==="cust")return '<span class="tag">'+T("Customers")+'</span>';
+  return '';}
+function seatTag(it,i){if(!it.seatcc)return '';var s=it.seat,h;
+  if(s==="y")h='<span class="tag st-y">'+T("Seated toilet")+'</span>';
+  else if(s==="l")h='<span class="tag st-l">'+T("Seated likely")+'</span>';
+  else if(s==="n")h='<span class="tag st-n">'+T("Squat only")+'</span>';
+  else h='<span class="tag st-u">'+T("Seat unknown")+'</span>';
+  if(s!=="y"&&s!=="n")h+='<br><span class="sv" data-i="'+i+'" data-v="y">🚽 '+T("Yes")+'</span><span class="sv" data-i="'+i+'" data-v="n">'+T("No, squat only")+'</span>';
+  return h;}
+function seatRep(it,v,b){fetch("/api/gg/report",{method:"POST",headers:{"Content-Type":"application/json"},
+  body:JSON.stringify({kind:"seat",v:v,lat:it.lat,lng:it.lng})}).then(function(r){return r.json();}).then(function(d){
+  if(d.ok){var p=b.parentNode;Array.prototype.forEach.call(p.querySelectorAll(".sv"),function(x){x.remove();});
+    var t=document.createElement("span");t.className="tag "+(v==="y"?"st-y":"st-n");t.textContent=T(v==="y"?"Seated toilet":"Squat only")+" · "+T("Thanks!");p.appendChild(t);}}).catch(function(){});}
+function phMapq(lat,lng,cn){var q=encodeURIComponent(cn?"药店":"pharmacy"),h='<div class="msg" style="padding:14px 4px">'+T("Pharmacies near you (map apps)")+'<div class="mapq">';
+  if(cn){var g=gcj(lat,lng);h+='<a target="_blank" href="https://uri.amap.com/search?keyword='+q+'&center='+g[1]+','+g[0]+'&radius=3000&callnative=1">高德 Amap</a>'
+    +'<a target="_blank" href="https://api.map.baidu.com/place/search?query='+q+'&location='+g[0]+','+g[1]+'&radius=3000&output=html&coord_type=gcj02&src=gottago">百度 Baidu</a>';}
+  h+='<a target="_blank" href="https://maps.apple.com/?q='+q+'&sll='+lat+','+lng+'">Apple</a><a target="_blank" href="https://www.google.com/maps/search/'+q+'/@'+lat+','+lng+',16z">Google</a>';
+  return h+'</div></div>';}
 function query(lat,lng,keep){
   last=[lat,lng];
   BACK.classList.add("on");
   if(!keep){ try{history.pushState({r:1},"","#results");}catch(e){} }
   OUT.innerHTML='<div class="msg">'+T("Searching...")+'</div>';
-  fetch(MODE==="ph"?"/api/gg/pharm?lat="+lat+"&lng="+lng+(free?"&h24=1":""):"/api/gg/near?lat="+lat+"&lng="+lng+(free?"&free=1":"")+(wc?"&wc=1":"")+(pub?"&pub=1":""))
+  fetch(MODE==="ph"?"/api/gg/pharm?lat="+lat+"&lng="+lng+(free?"&h24=1":""):"/api/gg/near?lat="+lat+"&lng="+lng+(free?"&free=1":"")+(wc?"&wc=1":"")+(pub?"&pub=1":"")+(seat?"&seat=1":""))
    .then(function(r){return r.json();}).then(function(d){
     if(!d.ok){OUT.innerHTML='<div class="msg">'+esc(d.error)+'</div>';return;}
     if(!d.covered){
@@ -742,14 +918,15 @@ function query(lat,lng,keep){
     if(!d.items.length){
       MAPEL.classList.remove("on");
       document.getElementById("addBtn").classList.remove("on");
-      OUT.innerHTML='<div class="msg">'+T(MODE==="ph"?"No pharmacy found within 4 km.":"Nothing within 4 km with these filters.")+'</div>';return;}
+      OUT.innerHTML='<div class="msg">'+T(MODE==="ph"?"No pharmacy found within 4 km.":"Nothing within 4 km with these filters.")+'</div>'+(MODE==="ph"?phMapq(lat,lng,d.cn):"");return;}
     var h=d.kind==="pharm"?'<div class="city">💊 '+T("Pharmacy")+' &middot; '+d.items.length+'</div>':'<div class="city">'+esc(d.city)+' &middot; '+d.total+' '+T("mapped")+'</div>';
     d.items.forEach(function(it,i){
       h+='<div class="row" data-i="'+i+'"><div class="n"><div class="lb'+(it.label?"":" dim")+'">'
         +esc(it.label||T(d.kind==="pharm"?"Pharmacy":"Public restroom"))+'</div><div class="tags">';
       if(d.kind==="pharm"){ if(it.rx)h+='<span class="tag">'+T("Rx")+'</span>'; if(it.oh&&!it.h24)h+='<span class="tag">'+T("Hours")+' '+esc(it.oh)+'</span>';
+        if(it.drug)h+='<span class="tag">'+T("Drugstore")+'</span>';
         if(it.tel)h+='<span class="tag">'+esc(it.tel)+'</span>'; }
-      else h+='<span class="tag">'+(it.fee?T("Paid"):T("Free"))+'</span>';
+      else{ h+=feeTag(it); h+=seatTag(it,i); }
    if(it.user)h+='<span class="tag utag">'+T("Reported")+'</span>';
    if(it.poi)h+='<span class="tag ptag">'+T("Inside venue")+'</span>';
       if(it.h24)h+='<span class="tag">24h</span>';
@@ -758,7 +935,9 @@ function query(lat,lng,keep){
       h+='<br><span class="rvb" data-rv="'+i+'">'+(KO?'📷 입구 보기':'📷 Street view')+'</span>';
       h+='</div></div><div class="d"><b>'+it.dist+'m</b><span>'+it.walk+' '+T("min")+'</span></div></div>';
     });
+    if(d.kind==="pharm")h+=phMapq(lat,lng,d.cn);
     OUT.innerHTML=h;
+    Array.prototype.forEach.call(document.querySelectorAll(".sv"),function(b){b.onclick=function(ev){ev.stopPropagation();seatRep(d.items[+b.getAttribute("data-i")],b.getAttribute("data-v"),b);};});
     drawMap(lat,lng,d.items);
     document.getElementById("addBtn").classList.add("on");
     Array.prototype.forEach.call(document.querySelectorAll(".rvb"),function(b){b.onclick=function(ev){ev.stopPropagation();rv(d.items[+b.getAttribute("data-rv")]);};});
