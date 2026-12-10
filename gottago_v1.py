@@ -599,6 +599,21 @@ def _g_wikidata(q, lang):
     return out
 
 
+def _g_wiki(q, lang):
+    """위키백과 본문 검색(띄어쓰기·표기 달라도 잡힘: '캐널시티 하카타' → '캐널 시티 하카타') + 문서 좌표."""
+    d = _gjson("https://%s.wikipedia.org/w/api.php?" % lang + urllib.parse.urlencode(
+        {"action": "query", "generator": "search", "gsrsearch": q, "gsrlimit": 6,
+         "prop": "coordinates|description", "colimit": "max", "format": "json"}))
+    pages = (d.get("query") or {}).get("pages") or {}
+    out = []
+    for pg in sorted(pages.values(), key=lambda x: x.get("index", 99)):
+        co = (pg.get("coordinates") or [None])[0]
+        if co:
+            out.append({"lat": co["lat"], "lng": co["lon"], "name": pg.get("title", ""),
+                        "sub": (pg.get("description") or "")[:60]})
+    return out
+
+
 def _g_nominatim(q):
     out = []
     for r in _gjson("https://nominatim.openstreetmap.org/search?" + urllib.parse.urlencode(
@@ -630,12 +645,19 @@ def gg_geo():
     ko = bool(_re0.search(r"[가-힣]", q))
     lang = "ko" if ko else ("ja" if _re0.search(r"[ぁ-ゟ゠-ヿ]", q) else ("zh" if _re0.search(r"[一-鿿]", q) else "en"))
     out = []
-    steps = ([("wd", lang), ("ph", None)] if ko else [("ph", None), ("wd", lang)]) + [("nm", None)]
+    steps = ([("wd", lang), ("wk", lang), ("ph", None)] if ko else [("ph", None), ("wd", lang), ("wk", lang)]) + [("nm", None)]
     for k, a in steps:
         if len(out) >= 5:
             break
         try:
-            out += _g_wikidata(q, a) if k == "wd" else (_g_photon(q) if k == "ph" else (_g_nominatim(q) if not out else []))
+            if k == "wd":
+                out += _g_wikidata(q, a)
+            elif k == "wk":
+                out += _g_wiki(q, a)
+            elif k == "ph":
+                out += _g_photon(q)
+            elif not out:
+                out += _g_nominatim(q)
         except Exception:
             continue
     if ko and len(out) < 2:
