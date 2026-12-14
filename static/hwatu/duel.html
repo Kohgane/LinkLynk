@@ -210,4 +210,4 @@ function fx(pv,v){const F=window.KGFX;if(!F||!pv)return;const P=v.players,me=P[v
    if(v.phase==='over'){const al=P.filter(p=>!p.out);setTimeout(()=>al[0]===me?(F.stamp('최종 승리','big','🏆'),F.coins($('pt'),$('mc'),24)):F.stamp('끝','lose',(al[0]?al[0].name:'')+' 최종 승리'),1700)}},450)}}
 (function(){const h=((new URLSearchParams(location.search)).get('r')||location.hash.slice(1)).toUpperCase().replace(/[^A-Z0-9]/g,'');if(!h)return;const t=LS.get('hd_t_'+h,'');
  if(t){CODE=h;TOK=t;api('/api/hwatu/room/'+h+'?t='+encodeURIComponent(t)).then(j=>{if(j.ok){render(j.v);poll();subPush()}else{CODE=TOK=null;$('cc').value=h;$('e1').textContent=j.err||''}})}else{$('cc').value=h;$('jn').focus()}})();
-</script></body></html>
+</script><script src="/hwatu/jokbo.js?v=1" data-watch="me"></script><script src="/hwatu/glam.js?v=1"></script></body></html>
