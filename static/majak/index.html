@@ -209,6 +209,82 @@ body{font-family:var(--sans);letter-spacing:-.01em;
 .diffRow button.on{color:#1a1410;border-color:transparent;background:linear-gradient(100deg,#9c7a2c,#d8b46a 40%,#f3dfa6 60%,#d8b46a)}
 .diffRow button[data-d=j9].on,.diffRow button[data-d=j10].on{color:#f3eee2;background:linear-gradient(160deg,#b8321f,#6a170d)}
 .diffNote{font-size:11.5px;line-height:1.55;color:#9c8f7c;min-height:34px;margin-bottom:10px}
+</style><style id="mj2">
+/* 열린 패 = 빛깔, 막힌 패 = 잿빛 (2026-12-15) */
+.tile.dim{filter:grayscale(1) brightness(.58) contrast(.9)!important}
+.tile.dim svg{opacity:.78}
+.tile:not(.dim):not(.gone):not(.lock):not(.fog)::before{border-color:rgba(214,160,58,.75);box-shadow:inset 0 0 6px rgba(243,200,110,.35)}
+.tile:not(.dim):not(.gone):not(.lock):not(.fog){filter:drop-shadow(0 0 6px rgba(243,223,166,.38)) saturate(1.15)}
+/* 현혹 — 업경이 흐려지면 빛깔이 섞인다 */
+#boardWrap.trick::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:5;mix-blend-mode:screen;
+ background:radial-gradient(60% 50% at 50% 50%,rgba(140,80,230,.16),transparent 70%),repeating-conic-gradient(from 0deg at 50% 50%,rgba(170,110,255,.07) 0 9deg,transparent 9deg 18deg);animation:mjTrick 9s linear infinite}
+@keyframes mjTrick{to{transform:rotate(360deg) scale(1.4)}}
+#boardWrap.trick #board{animation:mjWob 2.4s ease-in-out infinite}
+@keyframes mjWob{50%{filter:hue-rotate(-14deg) saturate(1.2)}}
+#trickBar{position:absolute;left:50%;top:8px;transform:translateX(-50%);z-index:6;pointer-events:none;font:700 12px "Gowun Batang",serif;letter-spacing:.14em;color:#e9d8ff;
+ padding:5px 14px;border-radius:999px;background:rgba(40,20,70,.75);border:1px solid rgba(190,150,255,.5);box-shadow:0 0 18px rgba(150,90,255,.45);opacity:0;transition:opacity .3s;white-space:nowrap}
+#boardWrap.trick #trickBar{opacity:1}
+/* 나가기 버튼 */
+#btnBack{width:34px;height:38px;flex:none;border-radius:12px;border:1px solid var(--hair);background:rgba(255,255,255,.03);color:var(--gl2);font:700 24px/1 "Gowun Batang",serif;padding:0 0 3px;margin-right:2px}
+.mjBtn{display:block;width:100%;margin-top:8px;padding:13px;border-radius:999px;font:700 15px "Gowun Batang",serif;letter-spacing:.16em;color:var(--ivory);
+ background:linear-gradient(160deg,var(--ver),var(--ver2));border:1px solid rgba(243,223,166,.5);box-shadow:0 10px 26px rgba(184,50,31,.3)}
+.mjBtn.ghost{background:transparent;color:#cbbfa6;border-color:var(--hair);box-shadow:none}
+#btnResume{display:block;width:100%;margin-bottom:8px;padding:14px;border-radius:999px;font:700 16px "Gowun Batang",serif;letter-spacing:.2em;color:#14231c;
+ background:linear-gradient(160deg,#9fe0c4,#4fae8a 55%,#2d7a5e);border:1px solid rgba(255,255,255,.3);box-shadow:0 10px 26px rgba(79,174,138,.35)}
+#btnResume[hidden]{display:none}
+/* 업(미션) */
+#btnMs b{font-family:var(--num);font-weight:700;color:var(--gl2);margin-left:2px}
+#btnMs.all{box-shadow:0 0 0 1px #f3dfa6,0 0 22px rgba(243,223,166,.45)!important}
+.msRow{display:grid;grid-template-columns:28px 1fr auto;gap:10px;align-items:center;padding:10px 8px;border-radius:14px;margin-bottom:7px;background:rgba(255,255,255,.025);border:1px solid var(--hair2)}
+.msRow .ic{font-size:20px;text-align:center}
+.msRow b{display:block;font:700 14px "Gowun Batang",serif;color:var(--ivory);letter-spacing:.03em}
+.msRow .bar{height:5px;border-radius:9px;background:rgba(255,255,255,.07);margin-top:6px;overflow:hidden}
+.msRow .bar i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,var(--gl3),var(--gl2));transition:width .5s}
+.msRow .rw{font:600 15px var(--num);color:var(--gl2);text-align:right;white-space:nowrap}
+.msRow .rw small{display:block;font:11px var(--sans);color:var(--mist)}
+.msRow.ok{border-color:rgba(143,240,214,.45);background:linear-gradient(90deg,rgba(143,240,214,.09),transparent)}
+.msRow.ok .bar i{background:linear-gradient(90deg,#4fae8a,#9fe0c4)}
+.msRow.ok .rw{color:#9fe0c4}
+#msIntro{margin-top:10px}
+.msChip{width:100%;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:14px;border:1px solid var(--hair);background:linear-gradient(90deg,rgba(216,180,106,.1),rgba(216,180,106,.02));color:var(--ivory);font:700 13.5px "Gowun Batang",serif;letter-spacing:.06em;cursor:pointer}
+.msChip b{color:var(--gl2);font-family:var(--num)}
+.msChip .ics{flex:1;display:flex;gap:6px;justify-content:flex-end}
+.msChip .ics i{font-style:normal;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;background:rgba(255,255,255,.05);border:1px solid var(--hair2)}
+.msChip .ics i.ok{background:linear-gradient(160deg,#9fe0c4,#2d7a5e);color:#0d2a1f;border-color:transparent}
+.msChip .go{color:var(--gl);font-size:18px}
+.modal>.card{max-height:calc(100vh - 20px);max-height:calc(100dvh - 20px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+.modal>.card::-webkit-scrollbar{display:none}
+#hud{gap:4px}
+#hud .stat{letter-spacing:.08em!important;min-width:0}
+#hud .stat b{font-size:19px!important}
+/* 화려하게 — 오로라·금테·불티 */
+@property --mjA{syntax:'<angle>';inherits:false;initial-value:0deg}
+body::before{content:"";position:fixed;inset:-25%;z-index:0;pointer-events:none;filter:blur(18px);
+ background:radial-gradient(32% 26% at 22% 30%,rgba(184,50,31,.26),transparent 70%),radial-gradient(30% 24% at 78% 26%,rgba(216,180,106,.18),transparent 70%),radial-gradient(40% 30% at 55% 85%,rgba(64,220,190,.12),transparent 70%),radial-gradient(26% 22% at 15% 80%,rgba(120,60,200,.14),transparent 70%);
+ animation:mjAur 24s ease-in-out infinite alternate}
+@keyframes mjAur{0%{transform:translate(0,0) rotate(0)}50%{transform:translate(4%,-3%) rotate(5deg)}100%{transform:translate(-4%,3%) rotate(-4deg)}}
+#app{z-index:1}
+#hud{position:relative}
+#hud::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1.4px;pointer-events:none;
+ background:conic-gradient(from var(--mjA),rgba(106,74,26,.6),#f3dfa6 10%,rgba(156,122,44,.7) 22%,rgba(106,74,26,.3) 40%,#fff1c4 55%,rgba(156,122,44,.6) 70%,rgba(106,74,26,.6));
+ -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:mjSpin 10s linear infinite}
+@keyframes mjSpin{to{--mjA:360deg}}
+#boardWrap{margin:8px 10px 0;border-radius:24px}
+#boardWrap::before{content:"";position:absolute;inset:6px;border-radius:20px;pointer-events:none;z-index:0;border:1px solid rgba(216,180,106,.16);
+ background:
+ linear-gradient(#d8b46a,#d8b46a) left 8px top 8px/22px 1.5px no-repeat,linear-gradient(#d8b46a,#d8b46a) left 8px top 8px/1.5px 22px no-repeat,
+ linear-gradient(#d8b46a,#d8b46a) right 8px top 8px/22px 1.5px no-repeat,linear-gradient(#d8b46a,#d8b46a) right 8px top 8px/1.5px 22px no-repeat,
+ linear-gradient(#d8b46a,#d8b46a) left 8px bottom 8px/22px 1.5px no-repeat,linear-gradient(#d8b46a,#d8b46a) left 8px bottom 8px/1.5px 22px no-repeat,
+ linear-gradient(#d8b46a,#d8b46a) right 8px bottom 8px/22px 1.5px no-repeat,linear-gradient(#d8b46a,#d8b46a) right 8px bottom 8px/1.5px 22px no-repeat,
+ radial-gradient(60% 50% at 50% 50%,rgba(216,180,106,.08),transparent 70%);opacity:.85}
+.ember{position:fixed;bottom:-12px;width:4px;height:4px;border-radius:50%;pointer-events:none;z-index:2;
+ background:radial-gradient(circle,#fff5d0,#ffb347 45%,rgba(232,90,30,0) 70%);box-shadow:0 0 8px 2px rgba(255,170,70,.55);animation:mjEmber linear forwards}
+@keyframes mjEmber{0%{transform:translate(0,0) scale(1);opacity:0}10%{opacity:1}70%{opacity:.9}100%{transform:translate(var(--dx),-105vh) scale(.3);opacity:0}}
+#lvlBadge{position:relative;overflow:hidden}
+#lvlBadge::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 35%,rgba(255,240,200,.5) 50%,transparent 65%);background-size:250% 100%;animation:luxShine 4.5s linear infinite}
+#dock button{position:relative;overflow:hidden}
+@media (prefers-reduced-motion:reduce){body::before,#hud::before,#boardWrap.trick::after,#lvlBadge::after{animation:none}.ember{display:none}}
+@media (max-width:360px){#btnBack{width:28px;font-size:20px}#dock{gap:6px!important}#dock button{padding:11px 12px!important;font-size:13px!important}}
 </style><script src="/majak/kgad.js"></script>
 <style>/* 좁은 폰(아이폰 SE 등 360px 이하): 상단 숫자들이 겹치지 않게 */
 @media (max-width:360px){#hud{gap:4px!important;padding-left:8px!important;padding-right:8px!important}#hud .stat{letter-spacing:.04em!important;font-size:8.5px!important;white-space:nowrap;min-width:0}
@@ -218,6 +294,7 @@ body{font-family:var(--sans);letter-spacing:-.01em;
 <body data-fx="majak">
 <div id="app">
   <div id="hud">
+    <button id="btnBack" aria-label="나가기">‹</button>
     <span id="lvlBadge">1층</span>
     <div class="stat">시간<b id="stTime">00:00</b></div>
     <div class="stat">혼력<b id="stIQ">100.0</b></div>
@@ -225,10 +302,11 @@ body{font-family:var(--sans);letter-spacing:-.01em;
     <div class="stat">노잣돈<b id="stCoin" style="color:var(--gold)">0</b></div>
     <button id="btnOpt">☰</button>
   </div>
-  <div id="boardWrap" style="background:radial-gradient(ellipse at center,rgba(10,8,13,.25),rgba(10,8,13,.72))"><div id="board"></div></div>
+  <div id="boardWrap" style="background:radial-gradient(ellipse at center,rgba(10,8,13,.25),rgba(10,8,13,.72))"><div id="board"></div><div id="trickBar">業鏡 흐림 — 빛깔을 믿지 마라</div></div>
   <div id="dock">
     <button id="btnHint">🕯️ 혼불 힌트</button>
     <button id="btnShuffle">🌀 패 섞기</button>
+    <button id="btnMs">📜 업 <b id="msN">0/3</b></button>
   </div>
 </div>
 
@@ -237,7 +315,7 @@ body{font-family:var(--sans);letter-spacing:-.01em;
   <h2>저<span class="flip">승</span>마작</h2>
   <p>차사가 <b style="color:#e8e2d6">검은 표</b>를 내밀었다 — 지옥행.<br>시왕 열 분의 심판을 패로 버티면 혼불 빛이 오른다.<br><br>차사의 패방(牌房)에 들었다.<br>같은 문양의 열린 패 두 장을 맞춰<br>모든 패를 거두면 다음 층으로.<br><br>글자든 문양이든, 같은 패끼리 맞춰라.</p>
   <div class="diffRow" id="diffI"><button data-d="j1">도산</button><button data-d="j2">화탕</button><button data-d="j3">한빙</button><button data-d="j4">검수</button><button data-d="j5">발설</button><button data-d="j6">독사</button><button data-d="j7">거해</button><button data-d="j8">철상</button><button data-d="j9">풍도</button><button data-d="j10">흑암</button></div><div class="diffNote" id="diffIN"></div>
-  <button id="btnStart" style="width:100%;background:var(--crim);border:none;color:var(--paper);padding:14px;border-radius:12px;font-weight:900;font-size:16px">패방 입장</button><a href="/majak/race.html" style="display:block;margin-top:10px;padding:12px 0;border-radius:12px;border:1px solid rgba(127,232,208,.5);color:#7fe8d0;font-weight:900;text-decoration:none;text-align:center;background:rgba(127,232,208,.08)">👥 여럿이서 속도 대결 <small style="font-weight:400;color:#c3cec8">친구·컴퓨터 2~6명</small></a>
+  <button id="btnResume" hidden>▶ 이어 하기</button><button id="btnStart" style="width:100%;background:var(--crim);border:none;color:var(--paper);padding:14px;border-radius:12px;font-weight:900;font-size:16px">패방 입장</button><div id="msIntro"></div><a href="/majak/race.html" style="display:block;margin-top:10px;padding:12px 0;border-radius:12px;border:1px solid rgba(127,232,208,.5);color:#7fe8d0;font-weight:900;text-decoration:none;text-align:center;background:rgba(127,232,208,.08)">👥 여럿이서 속도 대결 <small style="font-weight:400;color:#c3cec8">친구·컴퓨터 2~6명</small></a>
   <div id="adFreeUntil">🕯️ 5층까지는 광고가 없다 — 차사의 예우다. · 노잣돈은 판을 깨서 모은다.</div><div id="soulC" style="font-size:12px;color:#9c8f7c;margin-top:8px"></div>
 <div class="bizF" style="font-size:10px;line-height:1.65;color:#6f6578;margin-top:14px;text-align:left;user-select:text">
   <a href="/majak/terms.html" style="color:#9c8f7c">이용약관·환불규정</a> · <a href="/majak/privacy.html" style="color:#9c8f7c">개인정보처리방침</a><br>
@@ -281,6 +359,20 @@ body{font-family:var(--sans);letter-spacing:-.01em;
 
 
 
+
+<!-- 나가기 -->
+<div class="modal" id="exitM"><div class="card" style="text-align:center">
+  <h2>패방을 나서나</h2>
+  <p style="font-size:13.5px;color:#cbbfa6;line-height:1.8;margin:6px 0 16px">시간은 멈춰 둔다.<br>첫 화면에서 <b style="color:#f3dfa6">이어 하기</b>로 이 판을 그대로 다시 잡을 수 있다.</p>
+  <button id="exitY" class="mjBtn">첫 화면으로</button>
+  <button id="exitN" class="mjBtn ghost">계속 하기</button>
+</div></div>
+<!-- 오늘의 업 -->
+<div class="modal" id="msM"><div class="card">
+  <button class="xbtn" data-x="msM">✕</button><h2>오늘의 업(業)</h2>
+  <p style="font-size:12.5px;color:#b9a89a;line-height:1.7;margin:-4px 0 12px">차사가 오늘 맡긴 심부름 세 가지. 다 끝내면 뱃사공이 <b style="color:var(--gold)">+50냥</b> 더 얹어 준다. 자정에 바뀐다.</p>
+  <div id="msList"></div>
+</div></div>
 
 <!-- 결과 -->
 <div class="modal" id="resM"><div class="card" id="resCard">
@@ -467,8 +559,8 @@ function render(){
 }
 function refresh(){
   tiles.forEach(t=>{ if(t.gone) return;
-    const f=isFree(t)&&!t.lock;
-    t.el.classList.toggle('dim',!f);
+    const f=isFree(t)&&!t.lock, show=(trickOn&&trickSet.has(t))?!f:f;
+    t.el.classList.toggle('dim',!show);
     if(t.fog&&isFree(t)){t.fog=false;t.el.classList.remove('fog');t.el.innerHTML=M[t.motif];}
   });
 }
@@ -489,12 +581,12 @@ $('board').addEventListener('pointerdown',e=>{
     combo=(now-lastMatch<5000)?combo+1:1; lastMatch=now; maxCombo=Math.max(maxCombo,combo);
     $('stCombo').textContent=combo;
     beep(combo>=3?'drop':'bell');
-    spawnWisp(t.el);
+    spawnWisp(t.el); msOnPair(t.motif);
     sel=null; missRun=0; refresh();
     if(tiles.every(x=>x.gone)) win();
     else if(!hasMove()) { toast('길이 막혔다 — 패를 섞는다'); setTimeout(shuffle,800); }
   } else {
-    if(sel){const a=sel;a.el.classList.remove('sel');mistakes++;updIQ();sel=null;penalty(a,t);return;}
+    if(sel){const a=sel;a.el.classList.remove('sel');mistakes++;missN++;updIQ();sel=null;penalty(a,t);return;}
     sel=t; t.el.classList.add('sel');
   }
 });
@@ -550,13 +642,13 @@ function shuffle(depth){ depth=depth||0; const alive=tiles.filter(t=>!t.gone);
     if(depth<8&&!hasMove()) shuffle(depth+1); } }
 
 $('btnShuffle').onclick=()=>{ if(shufLeft<=0){beep('bad');offer('shuf',()=>{shufLeft++;$('btnShuffle').click();});return;}
-  if(D.shufMax<99){shufLeft--;toast('패 섞기 · 남은 '+shufLeft+'번');} beep('tak');shuffle();};
+  if(D.shufMax<99){shufLeft--;toast('패 섞기 · 남은 '+shufLeft+'번');} usedAid=true; beep('tak');shuffle();};
 $('btnHint').onclick=()=>{ if(hintLeft<=0){beep('bad');offer('hint',()=>{hintLeft++;$('btnHint').click();});return;}
   const f=tiles.filter(t=>!t.gone&&!t.lock&&isFree(t));
   for(let i=0;i<f.length;i++) for(let j=i+1;j<f.length;j++) if(f[i].motif===f[j].motif){
     f[i].el.classList.add('hintP');f[j].el.classList.add('hintP');
     setTimeout(()=>{f[i].el.classList.remove('hintP');f[j].el.classList.remove('hintP');},2000);
-    mistakes+=D.hint;updIQ(); if(D.hintMax<99){hintLeft--;toast('혼불 · 남은 '+hintLeft+'번');} return;}
+    mistakes+=D.hint;updIQ(); usedAid=true; if(D.hintMax<99){hintLeft--;toast('혼불 · 남은 '+hintLeft+'번');} return;}
   toast('맞출 짝이 없다 — 섞어라'); };
 
 /* ══ 혼력(IQ풍) & 타이머 ══ */
@@ -577,8 +669,8 @@ setInterval(()=>{ const w=document.createElement('div'); w.className='wisp';
 
 /* ══ 승리 & 광고 정책 (비결②: 5층까지 무광고) ══ */
 const AD_FREE_LEVELS=5;
-function win(){ clearInterval(timer); beep('bell');
-  const s=((Date.now()-t0)/1000)|0;
+function win(){ clearInterval(timer); trickEnd(1); clearTimeout(trickT); inGame=false; beep('bell');
+  const s=((Date.now()-t0)/1000)|0; msOnWin(s);
   $('rTime').textContent=String(s/60|0).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
   $('rIQ').textContent=$('stIQ').textContent;
   $('rCombo').textContent=maxCombo;
@@ -640,6 +732,77 @@ $('btnRestartOpt').onclick=()=>{$('optM').classList.remove('on');start();};
 
 function toast(m){ const t=$('toast'); t.textContent=m; t.style.opacity=1; setTimeout(()=>t.style.opacity=0,2200); }
 
+/* ══ 나가기 · 이어 하기 (2026-12-15) ══ */
+let paused=null, inGame=false, missN=0, usedAid=false;
+function openExit(){ if(!inGame||paused) return; $('exitM').classList.add('on'); }
+function pauseGame(){ if(!inGame) return; clearInterval(timer); clearTimeout(trickT); trickEnd(1); paused={at:Date.now()}; inGame=false;
+  document.querySelectorAll('.modal.on').forEach(m=>m.classList.remove('on'));
+  $('btnResume').hidden=false; $('btnResume').textContent='▶ 이어 하기 — '+lv+'층 · '+D.tag; $('btnStart').textContent='이 층 처음부터'; msPaint(); $('intro').classList.add('on'); }
+function resumeGame(){ if(!paused) return; t0+=Date.now()-paused.at; paused=null; inGame=true; $('intro').classList.remove('on'); $('btnResume').hidden=true; $('btnStart').textContent='패방 입장';
+  clearInterval(timer); timer=setInterval(tick,500); tick(); trickPlan(); guardBack(); }
+$('btnBack').onclick=openExit;
+$('exitY').onclick=()=>{ $('exitM').classList.remove('on'); pauseGame(); };
+$('exitN').onclick=()=>$('exitM').classList.remove('on');
+$('btnResume').onclick=()=>{ beep('bell'); resumeGame(); };
+// 폰 뒤로가기(안드로이드 버튼·아이폰 쓸어넘기기)도 판 중엔 '나가기'로 받는다
+function guardBack(){ try{ if(!history.state||!history.state.mj) history.pushState({mj:1},''); }catch(e){} }
+addEventListener('popstate',()=>{ if(inGame){ openExit(); guardBack(); } });
+addEventListener('keydown',e=>{ if(e.key==='Escape'&&inGame){ $('exitM').classList.contains('on')?$('exitM').classList.remove('on'):openExit(); } });
+
+/* ══ 현혹 — 業鏡이 흐려지면 열린/막힌 빛깔이 잠깐 뒤섞인다 (한빙지옥부터, 깊을수록 자주) ══ */
+const _trick=[0,0,58,50,44,38,33,28,24,20];
+let trickOn=false, trickSet=new Set(), trickT=0, trickE=0;
+function trickPlan(){ clearTimeout(trickT); const g=_trick[D.tier-1]; if(!g||lv<2) return;
+  trickT=setTimeout(trickGo,(g*(0.75+Math.random()*0.5))*1000); }
+function trickGo(){ if(!inGame||paused||!tiles.some(t=>!t.gone)) return;
+  const alive=tiles.filter(t=>!t.gone&&!t.lock&&!t.fog); trickSet=new Set(alive.filter(()=>Math.random()<0.3+D.tier*0.015));
+  if(trickSet.size<2){ trickPlan(); return; }
+  trickOn=true; $('boardWrap').classList.add('trick'); toast('業鏡이 흐려진다 — 빛깔을 믿지 마라'); beep('drop'); refresh();
+  clearTimeout(trickE); trickE=setTimeout(()=>{ trickEnd(); trickPlan(); },(6+Math.min(D.tier,8)*0.25)*1000); }
+function trickEnd(quiet){ clearTimeout(trickE); if(!trickOn) return; trickOn=false; trickSet=new Set(); $('boardWrap').classList.remove('trick'); if(tiles.length&&tiles[0].el) refresh(); if(!quiet) toast('業鏡이 맑아졌다'); }
+
+/* ══ 오늘의 업 (일일 미션) ══ */
+const MS_POOL=[
+ {k:'floor',ic:'🏯',t:'층 3개 깨기',g:3,r:30},
+ {k:'combo',ic:'⚡',t:'연타 ×5 만들기',g:1,r:30},
+ {k:'clean',ic:'🎯',t:'헛짚지 않고 한 층 깨기',g:1,r:35},
+ {k:'solo',ic:'🕯️',t:'혼불·섞기 안 쓰고 한 층 깨기',g:1,r:35},
+ {k:'pairs',ic:'🀄',t:'짝 40번 맞추기',g:40,r:25},
+ {k:'zhong',ic:'中',t:'中 짝 6번 맞추기',g:6,r:25},
+ {k:'fast',ic:'⏱️',t:'2분 안에 한 층 깨기',g:1,r:35},
+ {k:'hard',ic:'🔥',t:'발설지옥(염라) 이상에서 한 층 깨기',g:1,r:40},
+ {k:'combo3x',ic:'💫',t:'연타 ×3 다섯 번',g:5,r:25}];
+function msToday(){ const d=new Date(), ds=d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
+  let st; try{ st=JSON.parse(_LS.g('jak_ms','{}')); }catch(e){ st={}; }
+  if(st.d!==ds){ let h=0; for(const c of ds+'업') h=(h*31+c.charCodeAt(0))|0; const pool=MS_POOL.slice(), pick=[];
+    while(pick.length<3){ h=(h*1103515245+12345)&0x7fffffff; pick.push(pool.splice(h%pool.length,1)[0].k); }
+    st={d:ds,ks:pick,p:{},done:{},bonus:0}; _LS.s('jak_ms',JSON.stringify(st)); }
+  return st; }
+function msSave(st){ _LS.s('jak_ms',JSON.stringify(st)); msPaint(); }
+function msBump(k,n,abs){ const st=msToday(); if(!st.ks.includes(k)||st.done[k]) return; const M=MS_POOL.find(m=>m.k===k);
+  st.p[k]=abs?Math.max(st.p[k]||0,n):(st.p[k]||0)+n;
+  if(st.p[k]>=M.g){ st.p[k]=M.g; st.done[k]=1; coin+=M.r; coinUI(1); toast('📜 업 완수 — '+M.t+' · +'+M.r+'냥');
+    if(window.FX){ FX.stamp('業 完','win'); FX.rain(['#f3dfa6','#d8b46a','#fff1c4'],26); }
+    if(st.ks.every(x=>st.done[x])&&!st.bonus){ st.bonus=1; setTimeout(()=>{ coin+=50; coinUI(1); toast('🛶 오늘 업 셋 다 끝 — 뱃사공 덤 +50냥'); if(window.FX){FX.stamp('三業 完','win');FX.rain(['#f3dfa6','#d8b46a','#c8231b','#11804a','#ffffff'],60);} },1600); } }
+  msSave(st); }
+function msOnPair(m){ msBump('pairs',1); if(m==='zhong') msBump('zhong',1); if(combo>=5) msBump('combo',1,1); if(combo===3) msBump('combo3x',1); }
+function msOnWin(sec){ msBump('floor',1); if(missN===0) msBump('clean',1,1); if(!usedAid) msBump('solo',1,1); if(sec<=120) msBump('fast',1,1); if(D.tier>=5) msBump('hard',1,1); }
+function msRows(st){ return st.ks.map(k=>{ const M=MS_POOL.find(m=>m.k===k), p=st.p[k]||0, ok=!!st.done[k];
+  return '<div class="msRow'+(ok?' ok':'')+'"><span class="ic">'+(ok?'✅':M.ic)+'</span><span><b>'+M.t+'</b><div class="bar"><i style="width:'+Math.round(p/M.g*100)+'%"></i></div></span><span class="rw">+'+M.r+'<small>'+(ok?'받음':p+' / '+M.g)+'</small></span></div>'; }).join(''); }
+function msPaint(){ const st=msToday(), n=st.ks.filter(k=>st.done[k]).length;
+  $('msN').textContent=n+'/3'; $('btnMs').classList.toggle('all',n===3);
+  $('msList').innerHTML=msRows(st)+(st.bonus?'<div style="text-align:center;color:#9fe0c4;font-size:12.5px;margin-top:6px">셋 다 끝 — 덤 50냥 받음</div>':'');
+  $('msIntro').innerHTML='<button type="button" class="msChip"><span>📜 오늘의 업 <b>'+n+'/3</b></span><span class="ics">'+st.ks.map(k=>{const M=MS_POOL.find(m=>m.k===k);return '<i class="'+(st.done[k]?'ok':'')+'" title="'+M.t+'">'+(st.done[k]?'✓':M.ic)+'</i>'}).join('')+'</span><span class="go">›</span></button>'; }
+$('msIntro').addEventListener('click',()=>{ msPaint(); $('msM').classList.add('on'); });
+$('btnMs').onclick=()=>{ msPaint(); $('msM').classList.add('on'); };
+msPaint();
+
+/* ══ 불티 ══ */
+(function(){ if(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches) return; let live=0;
+  setInterval(()=>{ if(document.hidden||live>14) return; const e=document.createElement('i'); e.className='ember';
+    const s=2+Math.random()*4; e.style.cssText='left:'+(Math.random()*100)+'vw;width:'+s+'px;height:'+s+'px;--dx:'+(Math.random()*80-40)+'px;animation-duration:'+(6+Math.random()*6)+'s';
+    document.body.appendChild(e); live++; setTimeout(()=>{e.remove();live--;},12500); },650); })();
+
 /* ══ 시작 ══ */
 function start(){
   $('lvlBadge').textContent=lv+'층 · '+D.tag; coinUI();
@@ -648,8 +811,10 @@ function start(){
   hintLeft=D.hintMax; shufLeft=D.shufMax;
   tiles=deal(layoutFor(lv),lv); sel=null; combo=0; maxCombo=0; mistakes=0; lastMatch=0;
   $('stCombo').textContent=0; updIQ();
-  limT=D.limit?tiles.length*D.limit:0; render(); t0=Date.now(); clearInterval(timer); timer=setInterval(tick,500); tick();
+  limT=D.limit?tiles.length*D.limit:0; trickEnd(1); render(); t0=Date.now(); clearInterval(timer); timer=setInterval(tick,500); tick();
   if(!hasMove()) shuffle();
+  missN=0; usedAid=false; paused=null; inGame=true; $('btnResume').hidden=true; $('btnStart').textContent='패방 입장'; trickPlan(); guardBack();
+  if(window.FX) setTimeout(()=>FX.stamp(lv+'층 · '+D.tag),260);
 }
 setInterval(()=>{ if(autoHint&&sel===null&&tiles.length&&!tiles.every(t=>t.gone)) $('btnHint').click(); },20000);
 $('btnStart').onclick=()=>{ $('intro').classList.remove('on'); beep('bell'); start(); };
