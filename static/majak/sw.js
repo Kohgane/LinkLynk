@@ -1,5 +1,5 @@
 /* majak — 오프라인 캐시 + 알림 */
-const V='majak@2',PRE=["/majak/", "/majak/race.html", "/majak/race.js", "/majak/kgad.js", "/majak/bg.jpg", "/majak/manifest.json", "/majak/icon-192.png", "/majak/icon-512.png", "/hwatu/fx.js", "/kg/acct.js"],HOME='/majak/';
+const V='majak@3',PRE=["/majak/", "/majak/race.html", "/majak/race.js", "/majak/kgad.js", "/majak/bg.jpg", "/majak/manifest.json", "/majak/icon-192.png", "/majak/icon-512.png", "/hwatu/fx.js", "/kg/acct.js"],HOME='/majak/';
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>Promise.all(PRE.map(u=>fetch(u,{cache:'reload'}).then(r=>r.ok&&c.put(u,r)).catch(()=>{})))).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==V&&(k.startsWith(V.split('@')[0]+'@')||k==='majak-v1')).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 const SKIP=/\/api\/|pagead|googlesyndication|doubleclick|adservice|tosspayments|google-analytics|googletagmanager/;
