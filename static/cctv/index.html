@@ -152,7 +152,7 @@ function boot(me){
  map.on('click',e=>{if(!pt)setPt(e.latlng.lat,e.latlng.lng)});
  $('bMe').onclick=()=>{if(!navigator.geolocation){toast('위치를 못 받습니다');return}navigator.geolocation.getCurrentPosition(p=>setPt(p.coords.latitude,p.coords.longitude),()=>toast('위치 권한을 허용해 주세요'),{enableHighAccuracy:true,timeout:8000})};
  document.querySelectorAll('#radii button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#radii button').forEach(x=>x.classList.toggle('on',x===b));R=+b.dataset.r;if(pt)setPt(pt[0],pt[1])});
- $('grab').onclick=()=>$('sheet').classList.toggle('min');
+ $('grab').onclick=()=>{$('sheet').classList.toggle('min');setTimeout(()=>map.invalidateSize(),80)};
  let st;$('q').addEventListener('input',()=>{clearTimeout(st);const v=$('q').value.trim();if(v.length<2){$('sres').classList.add('hid');return}st=setTimeout(()=>search(v),350)});
  $('q').addEventListener('keydown',e=>{if(e.key==='Enter'){const f=$('sres').querySelector('div');if(f)f.click()}});
  const h=location.hash.match(/^#p=(-?[\d.]+),(-?[\d.]+)(?:,(\d+))?/);if(h){if(h[3]){R=+h[3];document.querySelectorAll('#radii button').forEach(x=>x.classList.toggle('on',+x.dataset.r===R))}setPt(+h[1],+h[2])}
@@ -169,8 +169,8 @@ function setPt(lat,lng,label){pt=[lat,lng];$('hint').classList.add('hid');
  circle=L.circle([lat,lng],{radius:R,color:'#ff5b6e',weight:1.5,fillOpacity:.06,dashArray:'5 5'}).addTo(layer);
  xm=L.marker([lat,lng],{icon:L.divIcon({className:'',html:'<div class="xp"></div>',iconSize:[22,22],iconAnchor:[11,11]}),draggable:true}).addTo(layer);
  xm.on('dragend',e=>{const p=e.target.getLatLng();setPt(p.lat,p.lng)});
- map.fitBounds(circle.getBounds(),{padding:[30,30]});
  $('sBody').innerHTML='<div class="empty">찾는 중…</div>';$('sheet').classList.remove('min');
+ setTimeout(()=>{map.invalidateSize();map.fitBounds(circle.getBounds(),{padding:[24,24]})},80);
  api('/cctv/api/near?lat='+lat+'&lng='+lng+'&r='+R).then(j=>{if(!j.ok){$('sBody').innerHTML='<div class="empty">'+esc(j.err||'실패')+'</div>';return}last=Object.assign(j,{lat,lng,label});draw(j)})}
 function pin(o,pv){const m=L.marker([o.lat,o.lng],{icon:L.divIcon({className:'',html:'<div class="pin'+(pv?' pv':'')+'"></div>',iconSize:[14,14],iconAnchor:[7,7]})}).addTo(layer);
  m.on('click',()=>focus((pv?'p':'c')+o.id));marks[(pv?'p':'c')+o.id]=m;return m}
@@ -179,7 +179,7 @@ function focus(k){document.querySelectorAll('.it').forEach(e=>e.classList.toggle
 function draw(j){
  j.cams.forEach(o=>pin(o));j.priv.forEach(o=>pin(o,1));
  const cams=j.cams.reduce((a,o)=>a+(o.cnt||1),0);
- let h='<div class="hd"><h2>'+esc(j.label||((j.sido||'')+' '+(j.sgg||'')).trim()||'선택 지점')+'</h2><span class="n">반경 '+R+'m</span></div>';
+ let h='<div class="hd"><h2>'+esc(j.label||j.gov||((j.sido||'')+' '+(j.sgg||'')).trim()||'선택 지점')+'</h2><span class="n">반경 '+R+'m</span></div>';
  h+='<div class="box"><h3>관할 · 연락</h3>';
  h+='<div class="kv"><span>관리 지자체 <small style="color:var(--mu)">인근 CCTV 기준</small></span><b>'+esc(j.gov||(((j.sido||'')+' '+(j.sgg||'')).trim())||'확인 안 됨')+'</b></div>';
  (j.ctl||[]).forEach(c=>{h+='<div class="kv"><span>'+esc(c.org)+' <small style="color:var(--mu)">이 반경 카메라 '+c.n+'대</small></span>'+(c.tel?'<button class="tel" data-t="'+esc(c.tel)+'">'+esc(c.tel)+'</button>':'<small style="color:var(--mu)">번호 없음</small>')+'</div>'});
@@ -199,7 +199,7 @@ function draw(j){
  $('bAdd').onclick=addForm;
 }
 function reqText(j){const L1=[],by={};
- L1.push('[CCTV 영상 확보 대상] '+(j.label||'')+' '+((j.sido||'')+' '+(j.sgg||'')).trim());
+ L1.push('[CCTV 영상 확보 대상] '+(j.label||'')+' '+(j.gov||((j.sido||'')+' '+(j.sgg||'')).trim()));
  L1.push('사건 지점: '+j.lat.toFixed(6)+', '+j.lng.toFixed(6)+' / 반경 '+R+'m');
  j.cams.forEach(o=>{const k=(o.org||'관리기관 미상')+'|'+(o.tel||'');(by[k]=by[k]||[]).push(o)});
  Object.entries(by).forEach(([k,arr])=>{const [org,tel]=k.split('|');L1.push('');L1.push('■ '+org+(tel?' ('+tel+')':'')+' — '+arr.length+'곳');arr.forEach(o=>L1.push(' - '+o.d+'m '+(o.addr||'')+' · '+(o.pur||'')+' · '+(o.cnt||'?')+'대'+(o.dir?' · '+o.dir:'')))});
