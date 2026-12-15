@@ -4,6 +4,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>CCTV 레이다 — 수사 전용</title>
 <meta name="theme-color" content="#0b1220">
+<link rel="manifest" href="/cctv/manifest.json"><link rel="apple-touch-icon" href="/cctv/icon-192.png">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
 <style>
@@ -109,7 +110,7 @@ input:focus,textarea:focus{border-color:var(--ac)}
    <button class="btn ghost" id="wRe">승인됐는지 다시 보기</button>
   </div>
   <div id="gBlock" class="hid"><p class="wait"><b>이 계정은 사용할 수 없습니다.</b><br>문의가 필요하면 관리자에게 연락해 주세요.</p></div>
-  <p class="foot">공공 CCTV: 행정안전부 전국CCTV표준데이터(지자체 입력). 사설 CCTV: 승인된 수사관이 직접 등록한 비공개 정보.</p>
+  <p class="foot">공공 CCTV: 행정안전부 전국CCTV표준데이터(지자체 입력). 사설 CCTV: 승인된 수사관이 직접 등록한 비공개 정보. · <a href="/cctv/privacy" style="color:inherit">개인정보처리방침</a> · 문의 cigua7134@gmail.com</p>
  </div>
 </div>
 
@@ -117,7 +118,7 @@ input:focus,textarea:focus{border-color:var(--ac)}
  <div id="top">
   <input id="q" placeholder="주소 · 건물 · 상호 검색" enterkeyhint="search" autocomplete="off">
   <button class="ib" id="bMe" title="내 위치">◎</button>
-  <button class="ib" id="bInv" title="동료 초대">✉</button>
+  <button class="ib" id="bInv" title="동료 초대 · 내 계정">✉</button>
   <div id="sres" class="hid"></div>
  </div>
  <div id="map"></div>
@@ -233,11 +234,15 @@ function addForm(){if(!pt)return;
 function invView(){api('/cctv/api/invite').then(j=>{if(!j.ok)return;
  $('mBody').innerHTML='<h1 style="font-size:18px;margin:0 0 4px">동료 초대</h1><p class="sub">초대 코드를 받은 동료는 메일 인증 없이 바로 들어옵니다. 누가 누구를 초대했는지 남고, 문제가 생기면 초대한 사람까지 함께 멈춥니다. 남은 초대장 <b>'+j.left+'</b>장.</p>'+
  (j.list.length?j.list.map(x=>'<div class="kv"><span><b style="font-family:var(--mono);letter-spacing:.12em">'+esc(x.code)+'</b> <small style="color:var(--mu)">'+esc(x.at)+'</small></span>'+(x.used?'<small style="color:var(--ok)">'+esc(x.used)+' 가입</small>':'<button class="tel" data-t="'+esc(x.code)+'">복사</button>')+'</div>').join(''):'<div class="empty">아직 만든 초대장이 없습니다.</div>')+
- '<button class="btn" id="iNew"'+(j.left?'':' disabled')+'>초대장 만들기</button><button class="btn ghost" id="iX">닫기</button><div class="err" id="iErr"></div>';
+ '<button class="btn" id="iNew"'+(j.left?'':' disabled')+'>초대장 만들기</button><button class="btn ghost" id="iX">닫기</button><div class="err" id="iErr"></div>'+
+ '<div style="margin-top:18px;padding-top:12px;border-top:1px solid var(--ln,#2a313a)"><b style="font-size:14px">내 계정</b><p class="sub" style="margin:4px 0 8px"><a href="/cctv/privacy" style="color:inherit">개인정보처리방침</a> · 문의 cigua7134@gmail.com</p>'+
+ '<button class="btn ghost" id="iDel" style="color:#ff6b6b">계정 삭제</button><div id="iDel2" class="hid"><p class="sub">신청 정보·조회 기록·초대장이 바로 지워지고 되돌릴 수 없습니다. 내가 등록한 사설 CCTV는 팀 자료라 남되 작성자 표시가 떨어집니다.</p><button class="btn" id="iDelGo" style="background:#c62828">삭제합니다</button></div></div>';
  $('modal').classList.remove('hid');
  $('mBody').querySelectorAll('.tel').forEach(b=>b.onclick=()=>copy(location.origin+'/cctv  초대 코드: '+b.dataset.t,'초대 코드를 복사했습니다'));
  $('iX').onclick=()=>$('modal').classList.add('hid');
- $('iNew').onclick=()=>api('/cctv/api/invite',{method:'POST'}).then(k=>{if(!k.ok){$('iErr').textContent=k.err||'실패';return}invView()})})}
+ $('iNew').onclick=()=>api('/cctv/api/invite',{method:'POST'}).then(k=>{if(!k.ok){$('iErr').textContent=k.err||'실패';return}invView()});
+ $('iDel').onclick=()=>{$('iDel2').classList.remove('hid');$('iDel').classList.add('hid')};
+ $('iDelGo').onclick=()=>api('/cctv/api/delete',{method:'POST'}).then(k=>{if(!k.ok){$('iErr').textContent=k.err||'실패';return}try{localStorage.clear()}catch(e){}location.reload()})})}
 $('bInv').onclick=invView;
 check();
 })();
