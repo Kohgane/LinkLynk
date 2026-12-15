@@ -210,84 +210,121 @@ def _fetch(u):
     return urllib.request.urlopen(rq, timeout=120).read()
 
 
+_SGC = {}
+
+
+def _sgg_fast(la, lo):
+    k = (round(la, 3), round(lo, 3))
+    if k not in _SGC:
+        s, n = sgg_of(la, lo)
+        _SGC[k] = ("%s %s" % (s, n)).strip() or "?"
+    return _SGC[k]
+
+
+def _stream_insert(fh):
+    """CSV 를 줄 단위로 흘려 넣는다(메모리 적게). 시군구도 넣으면서 채운다."""
+    from psycopg2.extras import execute_values
+    rd = csv.reader(fh)
+    head = [h.strip().replace(" ", "").lstrip("\ufeff") for h in next(rd)]
+    ix = {}
+    for k, names in COLS.items():
+        for nm in names:
+            if nm in head:
+                ix[k] = head.index(nm)
+                break
+    if "lat" not in ix or "lng" not in ix:
+        raise ValueError("머리줄에 위경도 칸이 없음: %s" % head[:20])
+    n, buf = 0, []
+    cn = _cn()
+    try:
+        c = cn.cursor()
+        c.execute("truncate cctv_cam restart identity")
+        for r in rd:
+            g = lambda k: (r[ix[k]].strip() if k in ix and ix[k] < len(r) else "")
+            t = _norm([g("org"), g("road"), g("jibun"), g("purpose"), g("cnt"), g("dir"), g("ym"), g("phone"), g("lat"), g("lng")])
+            if not t:
+                continue
+            buf.append(t + (_sgg_fast(t[2], t[3]),))
+            if len(buf) >= 3000:
+                execute_values(c, "insert into cctv_cam(gy,gx,lat,lng,org,purpose,cnt,addr,jibun,dir,phone,ym,sgg) values %s", buf)
+                n += len(buf)
+                buf = []
+                if n % 30000 == 0:
+                    _kv_set("load", "진행 중 %d행" % n)
+        if buf:
+            execute_values(c, "insert into cctv_cam(gy,gx,lat,lng,org,purpose,cnt,addr,jibun,dir,phone,ym,sgg) values %s", buf)
+            n += len(buf)
+        cn.commit()
+    finally:
+        cn.close()
+    return n
+
+
 def _load_bg():
+    import tempfile
     log = []
     try:
-        texts = []
+        lk = _kv("lock") or "0"
+        if time.time() - float(lk) < 1800:
+            return
+        _kv_set("lock", str(time.time()))
+        _kv_set("load", "진행 중 — 내려받는 중")
+        path = None
         for u in SRC:
             try:
-                b = _fetch(u)
-                log.append("%s %dB" % (u, len(b)))
-                if b[:2] == b"PK":
-                    z = zipfile.ZipFile(io.BytesIO(b))
-                    for nm in z.namelist():
-                        if nm.lower().endswith(".csv"):
-                            texts.append(_decode(z.read(nm)))
-                elif b"<html" not in b[:500].lower():
-                    texts.append(_decode(b))
-                else:                                  # 목록 페이지면 안의 내려받기 고리를 따라간다
-                    h = _decode(b)
-                    links = re.findall(r"""(?:href|src|data-url)\s*=\s*["']([^"']+)["']""", h)
-                    links += re.findall(r"""['"](/[^'"\s]*(?:down|Down|\.csv|\.zip)[^'"\s]*)['"]""", h)
-                    cand = [l for l in links if re.search(r"down|\.csv|\.zip", l, re.I) and not l.endswith(".js") and not l.startswith("#")]
-                    try:
-                        _kv_set("probe", (re.sub(r"<[^>]+>", " ", h)[:2500] + "\n#LINKS " + " | ".join(cand[:40]))[:6000])
-                    except Exception:
-                        pass
-                    for l in cand[:6]:
-                        try:
-                            uu = urllib.parse.urljoin(u, l)
-                            bb = _fetch(uu)
-                            log.append("%s %dB" % (uu[:90], len(bb)))
-                            if bb[:2] == b"PK":
-                                z = zipfile.ZipFile(io.BytesIO(bb))
-                                for nm in z.namelist():
-                                    if nm.lower().endswith(".csv"):
-                                        texts.append(_decode(z.read(nm)))
-                            elif b"<html" not in bb[:500].lower() and b"," in bb[:2000]:
-                                texts.append(_decode(bb))
-                            if texts:
-                                break
-                        except Exception as e:
-                            log.append("%s ✗ %s" % (l[:60], str(e)[:80]))
-                if texts:
+                rq = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36",
+                                                        "Referer": "https://file.localdata.go.kr/file/cctv_info/info", "Accept": "*/*"})
+                rs = urllib.request.urlopen(rq, timeout=180)
+                fd, tmp = tempfile.mkstemp(prefix="cctv_", dir="/tmp")
+                size = 0
+                with os.fdopen(fd, "wb") as f:
+                    while True:
+                        ch = rs.read(1 << 20)
+                        if not ch:
+                            break
+                        f.write(ch)
+                        size += len(ch)
+                head = open(tmp, "rb").read(600)
+                log.append("%s %dB" % (u[-40:], size))
+                if head[:2] == b"PK" or (b"<html" not in head.lower() and b"," in head):
+                    path = tmp
                     break
+                os.remove(tmp)
             except Exception as e:
-                log.append("%s ✗ %s" % (u, str(e)[:120]))
-        key = os.environ.get("DATA_GO_KEY", "")
-        if not texts and key:                          # 공공데이터포털 오픈API(활용신청 키)
-            rows, page = [], 1
-            while True:
-                q = urllib.parse.urlencode({"serviceKey": key, "type": "json", "numOfRows": 1000, "pageNo": page})
-                j = json.loads(_fetch("https://api.data.go.kr/openapi/tn_pubr_public_cctv_api?" + q))
-                items = (((j.get("response") or {}).get("body") or {}).get("items")) or []
-                if not items:
-                    break
-                for it in items:
-                    rows.append([it.get("mngInstNm", ""), it.get("lctnRoadNmAddr", ""), it.get("lctnLotnoAddr", ""), it.get("instlPrpsSeNm", ""),
-                                 it.get("cameraCnt", ""), it.get("shtDrcInfo", ""), it.get("instlYm", ""), it.get("mngInstTelno", ""),
-                                 it.get("lat", ""), it.get("lot", "")])
-                page += 1
-            log.append("openapi %d행" % len(rows))
-            if rows:
-                n = _insert(rows, reset=True)
-                _fill_sgg()
-                _ST["load"] = "OK %d행 (오픈API) · %s" % (n, " / ".join(log))
-                return
-        if not texts:
-            _ST["load"] = "실패 · " + " / ".join(log)
+                log.append("%s ✗ %s" % (u[-40:], str(e)[:120]))
+        if not path:
+            _kv_set("load", "실패 · " + " / ".join(log))
             return
+        _kv_set("load", "진행 중 — 넣는 중 · " + " / ".join(log))
         n = 0
-        for i, t in enumerate(texts):
-            n += _insert(_rows_from_csv(t), reset=(i == 0))
-        _fill_sgg()
-        _ST["load"] = "OK %d행 · %s" % (n, " / ".join(log))
+        if open(path, "rb").read(2) == b"PK":
+            z = zipfile.ZipFile(path)
+            for nm in z.namelist():
+                if nm.lower().endswith(".csv"):
+                    raw = z.open(nm).read(4000)
+                    enc = "utf-8-sig"
+                    try:
+                        raw.decode("utf-8")
+                    except UnicodeDecodeError:
+                        enc = "cp949"
+                    n += _stream_insert(io.TextIOWrapper(z.open(nm), encoding=enc, errors="replace", newline=""))
+                    break
+        else:
+            raw = open(path, "rb").read(4000)
+            enc = "utf-8-sig"
+            try:
+                raw.decode("utf-8")
+            except UnicodeDecodeError:
+                enc = "cp949"
+            with open(path, encoding=enc, errors="replace", newline="") as fh:
+                n = _stream_insert(fh)
+        os.remove(path)
+        _kv_set("load", "OK %d행 · %s · %s" % (n, time.strftime("%Y-%m-%d %H:%M"), " / ".join(log)))
     except Exception as e:
-        _ST["load"] = "오류 %s · %s" % (str(e)[:200], " / ".join(log))
+        _kv_set("load", "오류 %s · %s" % (str(e)[:200], " / ".join(log)))
     finally:
-        _ST["at"] = time.time()
         try:
-            _kv_set("load", _ST["load"])
+            _kv_set("lock", "0")
         except Exception:
             pass
 
@@ -296,7 +333,6 @@ def _load_bg():
 def ad_load():
     if not _admin_ok():
         return jsonify(ok=False), 403
-    _ST["load"] = "진행 중"
     threading.Thread(target=_load_bg, daemon=True).start()
     return jsonify(ok=True)
 
@@ -338,7 +374,7 @@ def ad_state():
                        [x.isoformat() if hasattr(x, "isoformat") else x for x in r])) for r in c.fetchall()]
         c.execute("select u.name, l.act, l.lat, l.lng, l.at from cctv_log l left join cctv_user u on u.id=l.uid order by l.id desc limit 80")
         lg = [[a, b, cc, d, e.isoformat()] for a, b, cc, d, e in c.fetchall()]
-    return jsonify(ok=True, cams=n, nosgg=nos, load=_ST["load"] or (_kv("load") or ""), users=us, log=lg)
+    return jsonify(ok=True, cams=n, nosgg=nos, load=_kv("load") or "", users=us, log=lg)
 
 
 @cctv_bp.route("/cctv/api/admin/user", methods=["POST"])
