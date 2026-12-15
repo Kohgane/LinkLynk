@@ -201,7 +201,7 @@ def _fill_sgg():
             c.executemany("update cctv_cam set sgg=%s where id=%s", up)
 
 
-SRC = ["https://file.localdata.go.kr/file/cctv_info/info"]
+SRC = ["https://file.localdata.go.kr/file/download/cctv_info/info", "https://file.localdata.go.kr/file/cctv_info/info"]
 
 
 def _fetch(u):
@@ -229,7 +229,7 @@ def _load_bg():
                     h = _decode(b)
                     links = re.findall(r"""(?:href|src|data-url)\s*=\s*["']([^"']+)["']""", h)
                     links += re.findall(r"""['"](/[^'"\s]*(?:down|Down|\.csv|\.zip)[^'"\s]*)['"]""", h)
-                    cand = [l for l in links if re.search(r"down|\.csv|\.zip", l, re.I)]
+                    cand = [l for l in links if re.search(r"down|\.csv|\.zip", l, re.I) and not l.endswith(".js") and not l.startswith("#")]
                     try:
                         _kv_set("probe", (re.sub(r"<[^>]+>", " ", h)[:2500] + "\n#LINKS " + " | ".join(cand[:40]))[:6000])
                     except Exception:
