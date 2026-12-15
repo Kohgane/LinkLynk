@@ -450,11 +450,14 @@ def near():
     gx0, gx1 = int(math.floor((lng - dx) * G)), int(math.floor((lng + dx) * G))
     out, priv = [], []
     with _cn() as cn, cn.cursor() as c:
-        c.execute("""select id,lat,lng,org,purpose,cnt,addr,jibun,dir,phone,ym from cctv_cam
+        c.execute("""select id,lat,lng,org,purpose,cnt,addr,jibun,dir,phone,ym,sgg from cctv_cam
                      where gy between %s and %s and gx between %s and %s""", (gy0, gy1, gx0, gx1))
         grp = {}                                       # 한 자리에 카메라마다 한 줄씩 올린 지자체가 많다 → 한 곳으로 묶고 대수를 더한다
-        for i, la, lo, org, pur, cnt, addr, jib, dr, ph, ym in c.fetchall():
+        for i, la, lo, org, pur, cnt, addr, jib, dr, ph, ym, csg in c.fetchall():
             d = _dist(lat, lng, la, lo)
+            os_ = _org_sido(org)
+            if os_ and csg and csg != "?" and not csg.startswith(os_):
+                continue                               # 좌표를 잘못 넣은 줄(서울시청 앞에 오산시청 CCTV 같은 것)은 뺀다
             if d <= r:
                 k = (round(la, 6), round(lo, 6), org, addr or jib, pur, dr)
                 if k in grp:
@@ -473,17 +476,43 @@ def near():
                 priv.append({"id": i, "lat": la, "lng": lo, "d": round(d), "place": pl, "contact": ct, "cam": cam, "memo": memo,
                              "at": at.strftime("%Y-%m-%d"), "by": " ".join(x for x in (uorg, urnk, (unm or "")[:1] + "○○") if x)})
         sido, sgg = sgg_of(lat, lng)
-        tels = []
-        if sgg:
-            c.execute("""select org, phone, count(*) n from cctv_cam where sgg=%s and phone<>'' and purpose like '%%방범%%'
-                         group by org, phone order by n desc limit 3""", ("%s %s" % (sido, sgg),))
-            tels = [{"org": a, "tel": b, "n": n} for a, b, n in c.fetchall()]
+    # 관할: 반경 안 CCTV 관리기관을 대수로 센다(옛 행정경계보다 정확). 전화는 그 기관이 가장 많이 적은 번호.
+    by = {}
+    for o in out:
+        if not o["org"]:
+            continue
+        b = by.setdefault(o["org"], {"org": o["org"], "n": 0, "tels": {}, "near": 9e9})
+        b["n"] += o["cnt"] or 1
+        b["near"] = min(b["near"], o["d"])
+        if o["tel"]:
+            b["tels"][o["tel"]] = b["tels"].get(o["tel"], 0) + 1
+    tels = sorted(by.values(), key=lambda b: (-b["n"], b["near"]))[:4]
+    tels = [{"org": b["org"], "n": b["n"], "tel": max(b["tels"], key=b["tels"].get) if b["tels"] else ""} for b in tels]
+    gov = ""
+    near150 = {}
+    for o in out:
+        if o["d"] <= 150 and o["org"]:
+            near150[o["org"]] = near150.get(o["org"], 0) + (o["cnt"] or 1)
+    if near150:
+        gov = max(near150, key=near150.get)
     out.sort(key=lambda x: x["d"])
     priv.sort(key=lambda x: x["d"])
-    return jsonify(ok=True, cams=out[:400], priv=priv, sido=sido, sgg=sgg, ctl=tels, police=_police(lat, lng, sido, sgg, out))
+    return jsonify(ok=True, cams=out[:400], priv=priv, sido=sido, sgg=sgg, gov=gov, ctl=tels, police=_police(lat, lng, sido, sgg, out))
 
 
 _PC = {}
+_SIDO_FULL = [("서울", "서울"), ("부산", "부산"), ("대구", "대구"), ("인천", "인천"), ("광주광역", "광주"), ("대전", "대전"), ("울산", "울산"),
+              ("세종", "세종"), ("경기", "경기"), ("강원", "강원"), ("충청북", "충북"), ("충북", "충북"), ("충청남", "충남"), ("충남", "충남"),
+              ("전라북", "전북"), ("전북", "전북"), ("전라남", "전남"), ("전남", "전남"), ("경상북", "경북"), ("경북", "경북"),
+              ("경상남", "경남"), ("경남", "경남"), ("제주", "제주")]
+
+
+def _org_sido(org):
+    o = (org or "").strip()
+    for a, b in _SIDO_FULL:
+        if o.startswith(a):
+            return b
+    return ""
 
 
 def _police(lat, lng, sido, sgg, cams):
@@ -506,7 +535,7 @@ def _police(lat, lng, sido, sgg, cams):
                 for it in pig_local._naver("local", q.strip(), 5):
                     t = pig_local._strip(it.get("title"))
                     cat = it.get("category") or ""
-                    if not t or t in seen or not re.search(r"경찰서|지구대|파출소|치안센터", t + cat):
+                    if not t or t in seen or not re.search(r"(경찰서|지구대|파출소|치안센터|경찰청)$", t) or "점" in t[-3:]:
                         continue
                     seen.add(t)
                     res.append({"name": t, "tel": it.get("telephone", ""), "road": it.get("roadAddress", ""),
