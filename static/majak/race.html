@@ -61,9 +61,11 @@ button:disabled{opacity:.35}
  <button id="np" hidden>🔔 알림 켜기 (친구 들어오면 알려줌)</button>
  <h2 id="cnt">자리</h2><div class="seats" id="seats"></div>
  <div id="hostBox" style="display:flex;flex-direction:column;gap:8px">
+  <div><label>최대 인원 (방장이 언제든 바꿈)</label><div class="seg capSeg" id="capW"><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button><button data-v="6">6</button></div></div>
   <div class="row"><button id="ai1">+ 컴퓨터(느긋)</button><button id="ai2">+ 컴퓨터(보통)</button><button id="ai3">+ 컴퓨터(번개)</button></div>
   <button class="pri" id="st">출발!</button></div>
  <div class="note" id="gw" hidden>방장이 출발을 누르면 판이 열립니다…</div>
+ <div class="note" id="msBox" style="font-size:13px"></div>
  <div class="err" id="e3"></div>
 </section>
 </div>
@@ -95,8 +97,10 @@ function copy(u){try{navigator.clipboard.writeText(u).then(()=>$('sl').textConte
 async function act(a,x){if(busy)return;busy=true;$('e3').textContent='';const j=await api('/api/hwatu/room/'+CODE+'/act',Object.assign({t:TOK,a},x||{}));busy=false;if(j.v){if(j.v.phase==='run')return go();render(j.v)}if(!j.ok)$('e3').textContent=j.err||''}
 $('ai1').onclick=()=>act('addai',{lv:1});$('ai2').onclick=()=>act('addai',{lv:2});$('ai3').onclick=()=>act('addai',{lv:3});$('st').onclick=()=>act('start');
 $('seats').addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(b)act('kick',{i:+b.dataset.k})});
+document.querySelectorAll('.capSeg').forEach(g=>g.addEventListener('click',e=>{const b=e.target.closest('button');if(b)act('cap',{v:+b.dataset.v})}));
 async function poll(){clearTimeout(timer);if(!CODE)return;if(!document.hidden&&!busy){const j=await api('/api/hwatu/room/'+CODE+'?t='+encodeURIComponent(TOK));if(j.ok){if(j.v.phase==='run')return go();render(j.v)}else if(j.err)$('e3').textContent=j.err}timer=setTimeout(poll,1500)}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
+const MSN={first:'🥇 1등으로 완주',under:'⏱️ 시간 안에 완주',clean:'🎯 헛짚지 않고 완주',combo5:'⚡ 연타 ×5',solo:'🕯️ 혼불·섞기 없이 완주',zhong4:'中 짝 4번',pairs20:'🀄 짝 20번'};
 let PN=0;function render(v){V=v;$('lobby').hidden=true;$('wait').hidden=false;const P=v.players;
  if(PN&&P.length>PN){try{navigator.vibrate&&navigator.vibrate([150,80,150])}catch(e){}}PN=P.length;
  $('wc').textContent=v.code;$('sl').textContent=link();$('np').hidden=!(window.Notification&&Notification.permission!=='granted');$('cnt').textContent='자리 '+P.length+' / '+v.cap+(v.phase==='over'?' · 지난 판 결과':'');
@@ -105,8 +109,9 @@ let PN=0;function render(v){V=v;$('lobby').hidden=true;$('wait').hidden=false;co
  $('seats').innerHTML=(v.phase==='over'?order:P).map(p=>'<div class="seat"><span>'+(v.phase==='over'&&p.done!=null&&p.done<9999&&p===order[0]?'🏆':(p.ai?'🤖':'👤'))+'</span><b>'+esc(p.name)+(p.i===v.me?' (나)':'')+(p.i===0?' · 방장':'')+'</b>'+
   (v.phase==='over'?'<small>'+(p.done!=null?fmt(p.done):'미완')+'</small>':'<small>'+(p.ai?['','느긋','보통','번개'][p.ai]:'')+'</small>')+(v.host&&p.i>0&&v.phase!=='run'?'<button data-k="'+p.i+'">빼기</button>':'')+'</div>').join('')+
   Array.from({length:Math.max(0,v.cap-P.length)},()=>'<div class="seat" style="opacity:.45"><span>⌛</span><b>빈자리</b><small>친구 or 컴퓨터</small></div>').join('');
- $('hostBox').hidden=!v.host;$('gw').hidden=v.host;const full=P.length>=v.cap;['ai1','ai2','ai3'].forEach(id=>$(id).disabled=full);$('st').disabled=P.length<2;
+ $('hostBox').hidden=!v.host;$('gw').hidden=v.host;document.querySelectorAll('.capSeg button').forEach(b=>{b.classList.toggle('on',+b.dataset.v===v.cap);b.disabled=+b.dataset.v<P.length});
+ $('msBox').innerHTML=v.phase==='over'&&(v.ms||[]).length?'<b style="color:#f3dfa6">지난 판 대결 미션</b><br>'+v.ms.map(k=>MSN[k]||k).join(' · ')+'<br>'+P.map(p=>esc(p.name)+' '+(p.ms||[]).length+'/'+v.ms.length).join(' · '):'출발하면 판마다 <b style="color:#f3dfa6">대결 미션 3개</b>가 뜬다 — 다 같은 미션, 깨면 노잣돈';const full=P.length>=v.cap;['ai1','ai2','ai3'].forEach(id=>$(id).disabled=full);$('st').disabled=P.length<2;
  $('st').textContent=P.length<2?'혼자는 못 한다 — 컴퓨터를 앉혀라':(v.phase==='over'?'한 판 더 (새 판)':'출발! ('+P.length+'명)')}
 (function(){const h=((new URLSearchParams(location.search)).get('r')||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(!h)return;const t=LS.get('hd_t_'+h,'');
  if(t){CODE=h;TOK=t;api('/api/hwatu/room/'+h+'?t='+encodeURIComponent(t)).then(j=>{if(j.ok){if(j.v.phase==='run')return go();render(j.v);poll();subPush()}else{CODE=TOK=null;$('cc').value=h;$('e1').textContent=j.err||''}})}else{$('cc').value=h;$('jn').focus()}})();
-</script></body></html>
+</script><script src="/hwatu/appopen.js?v=1" data-pkg="app.jeoseungmajak.twa" data-scheme="kgmajak" data-name="저승마작"></script></body></html>
