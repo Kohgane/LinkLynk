@@ -24,6 +24,9 @@ input::placeholder{color:#6a5a58}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{background:#160f11;border:1.5px solid var(--line);color:var(--sub);border-radius:20px;padding:8px 14px;font-size:13px;cursor:pointer}
 .chip.on{background:var(--deep);border-color:var(--deep);color:#fff;font-weight:700}
+#subWrap{margin-top:12px;padding:10px 12px;border:1.5px dashed var(--line);border-radius:14px}
+.subH{font-size:12.5px;color:var(--sub);margin-bottom:8px}.subH small{opacity:.7}
+.chips.sub .chip{padding:6px 12px;font-size:12.5px}
 #go{width:100%;background:linear-gradient(#ff8fa3,#e05572);border:none;color:#fff;font-size:17px;font-weight:900;padding:15px;border-radius:14px;box-shadow:0 4px 0 #a03a52;margin-top:4px}
 #go:active{transform:translateY(2px);box-shadow:0 2px 0 #a03a52}
 #go:disabled{opacity:.5}
@@ -98,10 +101,12 @@ input::placeholder{color:#6a5a58}
     <div class="step">
       <h2>② 뭐가 당깁니까?</h2>
       <div class="chips" id="foodChips">
-        <span class="chip">국밥·해장</span><span class="chip">고기·구이</span><span class="chip">회·해산물</span>
-        <span class="chip">면·칼국수</span><span class="chip">백반·한정식</span><span class="chip">분식·시장</span>
-        <span class="chip">중식 노포</span><span class="chip">빵·디저트</span><span class="chip">아무거나</span>
+        <span class="chip">고기·구이</span><span class="chip">국밥·탕</span><span class="chip">회·해산물</span>
+        <span class="chip">면·국수</span><span class="chip">한식·백반</span><span class="chip">분식·시장</span>
+        <span class="chip">중식</span><span class="chip">일식</span><span class="chip">양식</span><span class="chip">아시안</span>
+        <span class="chip">뷔페</span><span class="chip">빵·디저트</span><span class="chip">아무거나</span>
       </div>
+      <div id="subWrap" hidden><div class="subH">조금 더 좁혀서 <small>(안 고르면 전체)</small></div><div class="chips sub" id="subChips"></div></div>
     </div>
     <div class="step">
       <h2>③ 어떤 자리?</h2>
@@ -116,6 +121,13 @@ input::placeholder{color:#6a5a58}
       <div class="chips" id="partyChips">
         <span class="chip">1~2명 가볍게</span><span class="chip">1~2명 제대로</span>
         <span class="chip">3~4명</span><span class="chip">5명 이상</span><span class="chip">가격 상관없음</span>
+      </div>
+    </div>
+    <div class="step">
+      <h2>⑤ 꼭 있어야 하는 것 <small style="font-weight:400;opacity:.7">(여러 개 · 후기에서 확인)</small></h2>
+      <div class="chips" id="needChips">
+        <span class="chip">주차</span><span class="chip">룸·단체석</span><span class="chip">혼밥 가능</span><span class="chip">예약 가능</span>
+        <span class="chip">심야·24시</span><span class="chip">콜키지</span><span class="chip">아이 동반</span><span class="chip">반려동물</span>
       </div>
     </div>
     <button id="go">🐽 킁킁 — 찐맛집 탐지</button>
@@ -138,8 +150,28 @@ function chipify(box, single){
     else c.classList.toggle('on');
   });
 }
-chipify($('foodChips'),true);chipify($('moodChips'),true);chipify($('partyChips'),true);
+chipify($('foodChips'),true);chipify($('moodChips'),true);chipify($('partyChips'),true);chipify($('needChips'),false);
 const val=box=>{const c=box.querySelector('.chip.on');return c?c.textContent:'';};
+/* 음식 2단계 — 캐치테이블·다이닝코드처럼 대분류 고르면 세부가 펼쳐진다 */
+const SUB={'고기·구이':['한우·소고기','돼지고기','곱창·막창','갈비','닭·오리','양고기','족발·보쌈','고기 무한리필'],
+ '국밥·탕':['돼지국밥','설렁탕·곰탕','해장국','감자탕','추어탕·갈비탕'],
+ '회·해산물':['횟집','조개·장어','게·대게','아구·생선찜','초밥·오마카세'],
+ '면·국수':['칼국수','냉면·막국수','잔치·비빔국수','우동·라멘'],
+ '한식·백반':['백반·가정식','한정식','찌개·전골','쌈밥·보리밥','생선구이'],
+ '분식·시장':['떡볶이','김밥','만두','시장 먹거리'],
+ '중식':['짜장·짬뽕','딤섬','마라·훠궈','양꼬치'],
+ '일식':['초밥·오마카세','돈가스','우동·라멘','덮밥','이자카야'],
+ '양식':['파스타·피자','스테이크','버거','브런치'],
+ '아시안':['베트남','태국','인도·커리','멕시칸'],
+ '뷔페':['한식뷔페','호텔뷔페','해산물뷔페','고기 무한리필','샐러드바'],
+ '빵·디저트':['빵집','케이크','떡·한과','도넛']};
+$('foodChips').addEventListener('click',()=>{const m=val($('foodChips')),l=SUB[m]||[];
+  $('subChips').innerHTML=l.map(x=>'<span class="chip">'+x+'</span>').join('');$('subWrap').hidden=!l.length;});
+chipify($('subChips'),true);
+$('subChips').addEventListener('click',e=>{const c=e.target.closest('.chip');if(c&&c.dataset.was){c.classList.remove('on');delete c.dataset.was;return;}
+  [...$('subChips').children].forEach(x=>delete x.dataset.was);if(c)c.dataset.was=1;});
+const foodVal=()=>{const m=val($('foodChips')),s=val($('subChips'));return m&&s&&SUB[m]?m+'>'+s:m;};
+const needVal=()=>[...$('needChips').querySelectorAll('.chip.on')].map(c=>c.textContent);
 
 /* 칸끼리 같은 말이면 하나만 — 글자 2-gram 겹침 + 둘 다 웨이팅 얘기 */
 const _bg=t=>{t=String(t||'').replace(/[^가-힣A-Za-z0-9]/g,'');const o=new Set();for(let i=0;i<t.length-1;i++)o.add(t.slice(i,i+2));return o};
@@ -157,7 +189,7 @@ $('go').onclick=async()=>{
   try{if(window.KGAD&&!$('adL').dataset.on){$('adL').dataset.on=1;KGAD.banner($('adL'),{wait:5000});}}catch(e){}
   try{
     const r=await fetch('/api/dwaeji/reco',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify(Object.assign({region,food:val($('foodChips')),mood:val($('moodChips')),party:val($('partyChips'))},HERE&&HERE.name===region?{lat:HERE.lat,lng:HERE.lng}:{},TASTE?{taste:TASTE.str,saved:nearSaved(region)}:{}))});
+      body:JSON.stringify(Object.assign({region,food:foodVal(),need:needVal(),mood:val($('moodChips')),party:val($('partyChips'))},HERE&&HERE.name===region?{lat:HERE.lat,lng:HERE.lng}:{},TASTE?{taste:TASTE.str,saved:nearSaved(region)}:{}))});
     const d=await r.json();
     $('loading').style.display='none';
     if(!d.ok){showErr(d.error||'탐지 실패');return;}
@@ -194,7 +226,7 @@ $('go').onclick=async()=>{
     $('res').appendChild(sb);
     sb.onclick=async()=>{sb.disabled=true;sb.textContent='🐷 지도 만드는 중… (10초)';
       try{const sr=await fetch('/api/dwaeji/share',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({region,food:val($('foodChips')),picks:d.picks})});
+        body:JSON.stringify({region,food:foodVal(),picks:d.picks})});
         const sd=await sr.json();
         if(sd.ok){try{await navigator.clipboard.writeText(sd.url)}catch(e){}
           sb.textContent='✅ 링크 복사됨 — 열어보기';sb.disabled=false;sb.onclick=()=>window.open(sd.url,'_blank');}
