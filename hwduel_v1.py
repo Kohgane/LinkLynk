@@ -646,3 +646,61 @@ def room_sub(code):
             return jsonify(ok=True)
     finally:
         cn.close()
+
+# ── 앱 심사용 영상 보관 (애플 심사관이 볼 화면 녹화) — 올리기는 해시가 맞는 사람만, 보기는 누구나 ──
+_BLOB_H = "036af2dadfc83ec279fc743ac75fdcc3a87496815cb528858b63e1a82bc27d4e"
+
+
+def _blob_cn():
+    cn = _cn()
+    with cn, cn.cursor() as c:
+        c.execute("CREATE TABLE IF NOT EXISTS kg_blob(name text primary key, ctype text, data bytea, at timestamptz default now())")
+    return cn
+
+
+@hd_bp.route("/api/kgblob/<name>", methods=["POST"])
+def blob_put(name):
+    h = hashlib.sha256((request.headers.get("X-Kg-Pass") or "").encode()).hexdigest()
+    if not hmac.compare_digest(h, _BLOB_H): return jsonify(ok=False), 403
+    import re as _re
+    if not _re.fullmatch(r"[a-z0-9_\-]{1,40}\.(mp4|png|jpg)", name): return jsonify(ok=False, err="name"), 400
+    data = request.get_data()
+    if not data or len(data) > 20 * 1024 * 1024: return jsonify(ok=False, err="size"), 400
+    ct = {"mp4": "video/mp4", "png": "image/png", "jpg": "image/jpeg"}[name.rsplit(".", 1)[1]]
+    import psycopg2
+    cn = _blob_cn()
+    try:
+        with cn, cn.cursor() as c:
+            c.execute("INSERT INTO kg_blob(name,ctype,data) VALUES(%s,%s,%s) ON CONFLICT (name) DO UPDATE SET ctype=EXCLUDED.ctype, data=EXCLUDED.data, at=now()",
+                      (name, ct, psycopg2.Binary(data)))
+    finally:
+        cn.close()
+    return jsonify(ok=True, url="https://apps.kohganemultishop.org/review/" + name, n=len(data))
+
+
+@hd_bp.route("/review/<name>")
+def blob_get(name):
+    from flask import Response
+    cn = _blob_cn()
+    try:
+        with cn, cn.cursor() as c:
+            c.execute("SELECT ctype, data FROM kg_blob WHERE name=%s", (name,))
+            r = c.fetchone()
+    finally:
+        cn.close()
+    if not r: return "없음", 404
+    ct, data = r[0], bytes(r[1]); n = len(data)
+    rg = request.headers.get("Range", "")
+    import re as _re
+    m = _re.match(r"bytes=(\d*)-(\d*)", rg)
+    if m and (m.group(1) or m.group(2)):          # 사파리는 영상을 조각(Range)으로 달라고 한다
+        a = int(m.group(1)) if m.group(1) else max(0, n - int(m.group(2)))
+        b = int(m.group(2)) if m.group(1) and m.group(2) else n - 1
+        b = min(b, n - 1)
+        rs = Response(data[a:b + 1], 206, mimetype=ct)
+        rs.headers["Content-Range"] = f"bytes {a}-{b}/{n}"
+    else:
+        rs = Response(data, 200, mimetype=ct)
+    rs.headers["Accept-Ranges"] = "bytes"; rs.headers["Cache-Control"] = "public, max-age=3600"
+    rs.headers["Access-Control-Allow-Origin"] = "*"
+    return rs
