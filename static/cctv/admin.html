@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>CCTV 레이다 관리</title>
+<style>
+:root{--bg:#0b1220;--pn:#111a2e;--ln:rgba(148,178,230,.16);--tx:#e6edf8;--mu:#8da0bf;--ac:#4c8dff;--ok:#33c48d;--bad:#ff5b6e}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.5 system-ui,"Apple SD Gothic Neo",sans-serif;padding:16px max(16px,env(safe-area-inset-right)) 40px max(16px,env(safe-area-inset-left))}
+h1{font-size:20px;margin:0 0 12px}h2{font-size:14px;color:var(--mu);letter-spacing:.1em;margin:22px 0 8px}
+.card{background:var(--pn);border:1px solid var(--ln);border-radius:14px;padding:12px 14px;margin-bottom:8px}
+input{background:var(--bg);border:1px solid var(--ln);border-radius:8px;padding:9px 10px;color:inherit;font:inherit;width:100%}
+button{border:none;border-radius:9px;padding:8px 12px;font:inherit;font-weight:700;cursor:pointer;color:#fff;background:var(--ac)}
+button.ok{background:var(--ok)}button.bad{background:var(--bad)}button.gh{background:transparent;border:1px solid var(--ln);color:var(--mu)}
+.u{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
+.u small{display:block;color:var(--mu)}
+.st{font-size:11px;padding:2px 7px;border-radius:6px;background:#2a3550}
+.st.pending{background:#6b4b12}.st.ok{background:#174d38}.st.blocked{background:#5a1b25}
+.lg{font:12px ui-monospace,monospace;color:var(--mu);white-space:pre-wrap;max-height:300px;overflow:auto}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+</style></head><body>
+<h1>CCTV 레이다 관리</h1>
+<div class="card" id="keyBox"><div class="row"><input id="k" placeholder="관리 키"><button id="kGo">열기</button></div></div>
+<div id="main" style="display:none">
+ <h2>공공 CCTV 자료</h2>
+ <div class="card"><div id="cams"></div>
+  <div class="row" style="margin-top:8px"><button id="ld">서버에서 받아 넣기</button>
+  <label class="gh" style="border:1px solid var(--ln);border-radius:9px;padding:8px 12px;cursor:pointer">CSV 직접 올리기<input type="file" id="f" accept=".csv,.zip" style="display:none"></label></div>
+  <div id="up" class="lg"></div></div>
+ <h2>신청 · 사용자</h2><div id="users"></div>
+ <h2>최근 조회 기록</h2><div class="card lg" id="log"></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let K='';try{K=localStorage.getItem('ct_admin')||''}catch(e){}
+const h=location.hash.match(/k=([0-9a-f]+)/);if(h){K=h[1];try{localStorage.setItem('ct_admin',K)}catch(e){}history.replaceState(null,'',location.pathname)}
+const api=(p,o={})=>fetch(p,Object.assign({},o,{headers:{'X-CT-Admin':K,'Content-Type':'application/json'}})).then(r=>r.json());
+$('kGo').onclick=()=>{K=$('k').value.trim();try{localStorage.setItem('ct_admin',K)}catch(e){}load()};
+function load(){api('/cctv/api/admin/state').then(j=>{if(!j.ok){$('keyBox').style.display='';return}
+ $('keyBox').style.display='none';$('main').style.display='';
+ $('cams').innerHTML='공공 CCTV <b>'+j.cams.toLocaleString()+'</b>곳'+(j.nosgg?' · 시군구 채우는 중 '+j.nosgg.toLocaleString():'')+'<br><small style="color:var(--mu)">'+esc(j.load||'')+'</small>';
+ $('users').innerHTML=j.users.length?j.users.map(u=>'<div class="card u"><div><span class="st '+u.status+'">'+({pending:'대기',ok:'승인',blocked:'차단'}[u.status]||u.status)+'</span> <b>'+esc(u.name)+'</b> '+esc(u.rnk)+'<small>'+esc(u.org)+'</small><small>'+esc(u.email)+' · <a style="color:#9cc0ff" href="tel:'+esc(u.phone)+'">'+esc(u.phone)+'</a></small><small>신청 '+esc((u.created||'').slice(0,16).replace('T',' '))+(u.seen?' · 최근 '+esc(u.seen.slice(0,16).replace('T',' ')):'')+'</small></div><div class="row">'+
+  (u.status!=='ok'?'<button class="ok" data-id="'+u.id+'" data-s="ok">승인</button>':'')+(u.status!=='blocked'?'<button class="bad" data-id="'+u.id+'" data-s="blocked">차단</button>':'')+'</div></div>').join(''):'<div class="card">아직 신청이 없습니다</div>';
+ $('users').querySelectorAll('button[data-id]').forEach(b=>b.onclick=()=>api('/cctv/api/admin/user',{method:'POST',body:JSON.stringify({id:+b.dataset.id,status:b.dataset.s})}).then(load));
+ $('log').textContent=j.log.map(l=>l[4].slice(5,16).replace('T',' ')+'  '+(l[0]||'?')+'  '+l[1]+(l[2]?'  '+l[2].toFixed(4)+','+l[3].toFixed(4):'')).join('\n')||'기록 없음';
+})}
+$('ld').onclick=()=>api('/cctv/api/admin/load',{method:'POST'}).then(()=>{$('up').textContent='받는 중… 1~3분 뒤 새로고침';setTimeout(load,60000)});
+$('f').onchange=async e=>{const file=e.target.files[0];if(!file)return;const buf=await file.arrayBuffer();
+ let txt;try{txt=new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch(x){txt=new TextDecoder('euc-kr').decode(buf)}
+ const lines=txt.replace(/^﻿/,'').split(/\r?\n/);const head=lines.shift();let sent=0,n=0;const CH=4000;
+ for(let i=0;i<lines.length;i+=CH){const part=lines.slice(i,i+CH).filter(Boolean);if(!part.length)continue;
+  const j=await api('/cctv/api/admin/rows',{method:'POST',body:JSON.stringify({csv:head+'\n'+part.join('\n'),reset:i===0,done:i+CH>=lines.length})});
+  if(!j.ok){$('up').textContent='실패: '+(j.err||'');return}n+=j.n;sent+=part.length;$('up').textContent='올리는 중 '+sent.toLocaleString()+'/'+lines.length.toLocaleString()+' · 들어간 '+n.toLocaleString()}
+ $('up').textContent='끝: '+n.toLocaleString()+'곳';load()};
+load();
+</script></body></html>
