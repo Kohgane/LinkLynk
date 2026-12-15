@@ -438,9 +438,11 @@ def apply():
     j = request.get_json(force=True, silent=True) or {}
     f = {k: (str(j.get(k) or "").strip())[:80] for k in ("name", "org", "rnk", "email", "phone")}
     inv = re.sub(r"[^A-Z0-9]", "", str(j.get("invite") or "").upper())[:12]
+    rv = _kv("review_code") or ""
+    review = bool(inv) and bool(rv) and secrets.compare_digest(inv, rv)      # 앱 심사용 코드: 경찰 메일 없이 들어온다
     if not all(f.values()):
         return jsonify(ok=False, err="빈 칸 없이 적어 주세요")
-    if f["email"].lower().split("@")[-1] not in OK_MAIL:
+    if not review and f["email"].lower().split("@")[-1] not in OK_MAIL:
         return jsonify(ok=False, err="경찰 메일(@police.go.kr)로만 신청할 수 있습니다")
     if not j.get("agree"):
         return jsonify(ok=False, err="이용 수칙에 동의해 주세요")
@@ -450,7 +452,7 @@ def apply():
         if c.fetchone()[0] > 30:
             return jsonify(ok=False, err="신청이 몰렸습니다. 잠시 뒤에 다시")
         by = None
-        if inv:
+        if inv and not review:
             c.execute("select i.by_user from cctv_inv i join cctv_user u on u.id=i.by_user where i.code=%s and i.used_by is null and u.status='ok'", (inv,))
             r = c.fetchone()
             if not r:
@@ -459,13 +461,15 @@ def apply():
         c.execute("""insert into cctv_user(tok,name,org,rnk,email,phone,status,via,inviter,invites_left)
                      values(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) returning id""",
                   (tok, f["name"], f["org"], f["rnk"], f["email"].lower(), re.sub(r"[^0-9\-]", "", f["phone"]),
-                   "ok" if by else "verify", "invite" if by else "mail", by, 1 if by else 3))
+                   "ok" if (by or review) else "verify", "review" if review else ("invite" if by else "mail"), by,
+                   0 if review else (1 if by else 3)))
         uid = c.fetchone()[0]
         if by:
             c.execute("update cctv_inv set used_by=%s, used_at=now() where code=%s", (uid, inv))
+        if by or review:
             c.execute("update cctv_user set verified_at=now() where id=%s", (uid,))
-    _log(uid, "apply:" + ("inv" if by else "mail"))
-    if by:
+    _log(uid, "apply:" + ("review" if review else ("inv" if by else "mail")))
+    if by or review:
         return jsonify(ok=True, tok=tok, status="ok")
     sent = _mail_code(uid, tok, f["email"].lower())
     return jsonify(ok=True, tok=tok, status="verify", sent=sent)
@@ -525,6 +529,70 @@ def me():
     return jsonify(ok=True, status=st, name=u["name"], org=u["org"], rnk=u["rnk"], invites=u.get("inv", 0))
 
 
+@cctv_bp.route("/cctv/api/delete", methods=["POST"])
+def delete_me():
+    """계정 삭제: 신청 정보·조회 기록·초대장을 지우고, 팀에 남긴 사설 CCTV는 작성자 표시만 뗀다."""
+    u = _user()
+    if not u:
+        return jsonify(ok=False, err="계정이 없습니다")
+    with _cn() as cn, cn.cursor() as c:
+        c.execute("update cctv_priv set by_user=null where by_user=%s", (u["id"],))
+        c.execute("delete from cctv_inv where by_user=%s and used_by is null", (u["id"],))
+        c.execute("delete from cctv_log where uid=%s", (u["id"],))
+        c.execute("delete from cctv_user where id=%s", (u["id"],))
+    return jsonify(ok=True)
+
+
+@cctv_bp.route("/cctv/icon-<int:n>.png")
+def icon(n):
+    from cctv_icons import png
+    b = png(n)
+    if not b:
+        return "", 404
+    rs = Response(b, mimetype="image/png")
+    rs.headers["Cache-Control"] = "public, max-age=86400"
+    return rs
+
+
+@cctv_bp.route("/cctv/privacy")
+def privacy_page():
+    return Response(_PRIVACY, mimetype="text/html")
+
+
+@cctv_bp.route("/cctv/manifest.json")
+def manifest():
+    return jsonify(name="CCTV 레이다", short_name="CCTV 레이다", start_url="/cctv", scope="/cctv", display="standalone",
+                   background_color="#0b1220", theme_color="#0b1220", lang="ko",
+                   icons=[{"src": "/cctv/icon-192.png", "sizes": "192x192", "type": "image/png"},
+                          {"src": "/cctv/icon-512.png", "sizes": "512x512", "type": "image/png"},
+                          {"src": "/cctv/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}])
+
+
+_PRIVACY = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>개인정보처리방침 · CCTV 레이다</title><style>
+:root{--bg:#fafaf7;--fg:#1d1d1f;--mu:#5c5c63;--ln:#e3e1da;--ac:#0b5cad}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--mu:#9aa4ae;--ln:#2a313a;--ac:#6cb6ff}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.75 -apple-system,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif}
+main{max-width:720px;margin:0 auto;padding:28px max(18px,env(safe-area-inset-right)) 60px max(18px,env(safe-area-inset-left))}
+h1{font-size:24px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 6px;color:var(--ac)}small{color:var(--mu)}
+table{border-collapse:collapse;width:100%;font-size:14.5px}td,th{border:1px solid var(--ln);padding:7px 9px;text-align:left;vertical-align:top}ul{padding-left:20px}
+</style></head><body><main>
+<h1>개인정보처리방침</h1><small>CCTV 레이다 · 시행일 2026년 12월 15일</small>
+<h2>1. 운영자</h2><p>고우진 (KOHGANE) · 문의 cigua7134@gmail.com</p>
+<h2>2. 받는 정보와 쓰는 곳</h2><table>
+<tr><th>정보</th><th>쓰는 곳</th><th>보관</th></tr>
+<tr><td>이름 · 계급 · 소속 · 경찰 메일 · 휴대폰</td><td>수사기관 소속 확인(메일 인증번호 발송), 오남용 시 연락</td><td>계정 삭제 때까지</td></tr>
+<tr><td>조회 기록(조회한 지점 좌표·시각·반경)</td><td>하루 조회 한도, 이상 조회 자동 멈춤, 오남용 확인</td><td>계정 삭제 때까지</td></tr>
+<tr><td>사설 CCTV 등록 내용(장소·관리자 연락처·카메라 번호·메모)</td><td>승인된 수사관끼리 공유</td><td>등록자가 지우거나 운영자가 정리할 때까지</td></tr>
+<tr><td>현재 위치(‘내 위치’를 누를 때만)</td><td>지도를 그 자리로 옮김 — 서버에 따로 저장하지 않음(조회하면 조회 기록에만 남음)</td><td>저장 안 함</td></tr>
+</table>
+<h2>3. 밖으로 넘기는 정보</h2><p>팔거나 광고에 쓰지 않습니다. 인증번호 메일은 Google(Gmail)을 거쳐 보내고, 데이터는 Supabase(데이터베이스)·Render(서버)에 저장됩니다. 주소 검색어는 네이버 지역검색에 보냅니다. 법령에 따른 요청이 있을 때만 수사기관에 제공합니다.</p>
+<h2>4. 공공 CCTV 정보</h2><p>행정안전부 전국CCTV표준데이터(공공데이터, 지자체 입력)를 그대로 보여 줍니다. 개인정보가 아닙니다.</p>
+<h2>5. 계정 삭제</h2><p>앱 오른쪽 위 ✉(내 계정) › <b>계정 삭제</b>를 누르면 신청 정보·조회 기록·초대장이 바로 지워집니다. 내가 등록한 사설 CCTV는 팀 자료라 남되 작성자 표시가 떨어집니다. 메일로 요청해도 지워 드립니다.</p>
+<h2>6. 이용 대상</h2><p>수사·치안 업무를 하는 경찰관 전용입니다. 만 14세 미만은 쓸 수 없습니다.</p>
+</main></body></html>"""
+
+
 @cctv_bp.route("/cctv/api/invite", methods=["GET", "POST"])
 def invite():
     u, bad = _need_ok()
@@ -561,7 +629,7 @@ def _watch(u, lat, lng):
         why = ""
         if hr > 60:
             why = "한 시간 조회 %d회" % hr
-        elif len(sidos) > 3:
+        elif len(sidos) > 3 and u.get("via") != "review":
             why = "하루에 %d개 시도 조회(%s)" % (len(sidos), ",".join(sorted(sidos)))
         if why:
             c.execute("update cctv_user set status='held', hold_reason=%s where id=%s", (why, u["id"]))
