@@ -1829,12 +1829,12 @@ def _pig_relay(sysp, user):
     return {"ok": bool(j.get("ok") and j.get("text")), "text": j.get("text", ""), "error": j.get("error", "")}
 
 
-def _pig_discover(region, food="", lat=None, lng=None):
+def _pig_discover(region, food="", lat=None, lng=None, need=()):
     """실존 가게 후보 — 렌더 안(네이버 지역검색·오픈스트리트맵)에서 먼저 긁고, 모자랄 때만 브리가네(블루호스트)에 묻는다."""
     cs = []
     try:
         import pig_local
-        cs = pig_local.discover(region, food, lat, lng).get("cands") or []
+        cs = pig_local.discover(region, food, lat, lng, need).get("cands") or []
         if len(cs) >= 5:
             return cs
     except Exception:
@@ -2085,7 +2085,7 @@ def _pig_from_cands(picks, cands, n):
         if not c or c["title"] in used:
             continue
         used.add(c["title"]); p = dict(p); p["name"] = c["title"]
-        p["area"] = "✓ 지도 확인 · " + (c.get("road") or "")
+        p["area"] = "✓ 지도 확인 · " + (c.get("road") or "") + "".join(" · ✓" + t for t in (c.get("tags") or []))
         p["q"] = (c.get("local") or c["title"]) + ("" if c.get("cc") else " " + " ".join((c.get("road") or "").split()[:3]))
         p["lat"], p["lng"], p["cc"] = c.get("lat"), c.get("lng"), c.get("cc", "")
         out.append(p)
@@ -2097,7 +2097,7 @@ def _pig_from_cands(picks, cands, n):
         if c["title"] in used:
             continue
         used.add(c["title"]); cat = (c.get("cat") or "").split(">")[-1]
-        out.append({"name": c["title"], "area": "✓ 지도 확인 · " + (c.get("road") or ""),
+        out.append({"name": c["title"], "area": "✓ 지도 확인 · " + (c.get("road") or "") + "".join(" · ✓" + t for t in (c.get("tags") or [])),
                     "lat": c.get("lat"), "lng": c.get("lng"), "cc": c.get("cc", ""),
                     "dish": (cat or "대표 메뉴") + " — 메뉴판 맨 위 시그니처부터",
                     "why": (_pig_clean_rev(c) or "블로그 후기 %s건 중 체험단·협찬 글이 드문, 입소문으로 버틴 동네 가게." % format(int(c.get("blogs") or 0), ",")),
@@ -2231,6 +2231,7 @@ def dwaeji_reco_api():
     food = (d.get("food") or "").strip()[:30]
     mood = (d.get("mood") or "").strip()[:40]
     party = (d.get("party") or "").strip()[:20]
+    need = [str(x)[:12] for x in (d.get("need") or []) if isinstance(x, str)][:4]     # 캐치테이블식 편의 조건(주차·룸·콜키지…)
     import re as _re_mod
     taste = _re_mod.sub(r"[\r\n]+", " ", str(d.get("taste") or ""))[:240]      # 동기화한 저장 맛집에서 뽑은 취향(손님 폰에서 옴)
     saved = [str(x)[:40] for x in (d.get("saved") or [])][:60]               # 이 동네에 이미 찜해 둔 집
@@ -2266,21 +2267,23 @@ def dwaeji_reco_api():
     )
     user = (f"지역: {region}\n음식 종류: {food or '무엇이든 — 그 동네 최고 시그니처로'}\n"
             f"분위기·상황: {mood or '상관없음'}\n인원·예산: {party or '보통'}\n"
+            + (f"꼭 필요한 조건: {', '.join(need)} — 후기·정보로 확인되는 집만.\n" if need else "")
             + (f"★음식 종류는 '{food}'만 — 다른 종류(예: 고기를 골랐는데 쌀국수·카페·분식)는 한 곳도 넣지 마라.\n" if food and '아무' not in food else "") +
             "위 조건으로 로컬 찐맛집 12곳 — 반드시 '{region}' 안에 있는 가게만(다른 시·도의 같은 이름 지점 금지, 체험단·협찬 위주 집 금지)(지금도 영업 중인 실제 상호만, 지점명 정확히). 각 칸은 한 문장으로 짧게, 반드시 JSON 하나만.")
     key = os.environ.get("BOIM_LLM_KEY", "").strip() or "__free__"
     # ★ 먼저 우리가 지도에서 실존 가게를 긁는다(지역 고정·고른 음식 업종만·광고 글 제외·체인은 그 지점 후기 있을 때만) → AI는 이 목록에서만 고른다
-    cands = _pig_discover(region, food, _lat, _lng)
+    cands = _pig_discover(region, food, _lat, _lng, need)
     if taste:
         _tw = [w for w in _re_mod.split(r"[^가-힣A-Za-z]+", taste.split("|")[0]) if len(w) >= 2][:12]
         cands.sort(key=lambda c: -sum(1 for w in _tw if w in (c.get("cat") or "") or w in c.get("title", "")))   # 취향 업종을 앞으로(안정 정렬)
     user_small = user
     if len(cands) >= 5:
         user_small = None
-        _lst = "\n".join("- %s | %s | %s\n  후기발췌: %s" % (c["title"], (c.get("cat") or "").split(">")[-1], " ".join((c.get("road") or "").split()[1:4]),
+        _lst = "\n".join("- %s | %s | %s\n  후기발췌: %s" % (c["title"] + "".join(" ✓" + t for t in (c.get("tags") or [])), (c.get("cat") or "").split(">")[-1], " ".join((c.get("road") or "").split()[1:4]),
                                                           " / ".join(c.get("rev") or []) or "(없음)") for c in cands)
         user = (f"지역: {region}\n음식 종류: {food or '무엇이든 — 그 동네 최고 시그니처로'}\n"
                 f"분위기·상황: {mood or '상관없음'}\n인원·예산: {party or '보통'}\n"
+                + (f"꼭 필요한 조건: {', '.join(need)} — 후보 상호 옆 ✓표시가 그 조건을 후기로 확인한 집. 이런 집을 먼저 골라라.\n" if need else "") +
                 "아래는 우리가 네이버·카카오 지도로 실존·영업을 확인하고, 고른 음식 종류의 업종만 남기고, 체험단·협찬 광고 글을 걸러낸 후보다. 체인 지점은 그 지점 후기가 있는 곳만 남겼다. "
                 "반드시 이 목록에서만 골라라(name은 목록 상호 그대로):\n" + _lst +
                 "\n이 중 조건에 맞는 로컬 찐맛집 9곳(노포·현지인 단골집 우선, 후보 순서가 앞일수록 동네 후기가 많은 집). " +
