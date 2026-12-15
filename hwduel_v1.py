@@ -254,6 +254,9 @@ def _sd_tick(st):
 # ── 마작 속도 대결 ──
 MJ_LV = {1: 3, 2: 6, 3: 9}          # 판 크기 → 마작 층
 MJ_AI_SEC = {1: 100, 2: 70, 3: 45}  # 컴퓨터가 한 판 깨는 데 걸리는 대략 초
+MJ_UNDER = {1: 75, 2: 150, 3: 240}  # '시간 안에 완주' 미션 기준(판 크기별 초)
+# 대결 미션 — 판마다 셋을 뽑아 모두 같은 걸 받는다. first·under 는 서버가, 나머지는 손에서 잰다.
+MJ_MS = ["first", "under", "clean", "combo5", "solo", "zhong4", "pairs20"]
 
 
 def _mj_prog(st, p, now):
@@ -286,8 +289,9 @@ def _mj_act(st, me, a, j):
         if st["phase"] not in ("wait", "over"): return "이미 달리는 중"
         if len(P) < 2: return "적어도 둘은 있어야 한다"
         st["seed"] = RNG.randrange(1, 2 ** 31); st["t0"] = time.time() + 4
+        st["ms"] = RNG.sample(MJ_MS, 3)
         for q in P:
-            q.update(prog=0.0, done=None)
+            q.update(prog=0.0, done=None, ms=[])
             if q["ai"]: q["fin"] = MJ_AI_SEC[q["ai"]] * MJ_LV[st["size"]] / 6 * RNG.uniform(0.85, 1.2)
         st["phase"] = "run"; st["round"] += 1
         _log(st, f"{st['round']}번째 판 — 3·2·1 출발!"); return None
@@ -299,6 +303,11 @@ def _mj_act(st, me, a, j):
     if a == "done":
         if st["phase"] != "run" or p["done"] is not None: return None
         p["prog"] = 1.0; p["done"] = round(max(1, time.time() - st["t0"]), 1)
+        first = not any(q["done"] is not None and q["done"] < 9999 for k, q in enumerate(P) if k != me)
+        got = [k for k in (j.get("ms") or []) if k in st.get("ms", []) and k not in ("first", "under")][:3]
+        if "first" in st.get("ms", []) and first: got.append("first")
+        if "under" in st.get("ms", []) and p["done"] <= MJ_UNDER[st["size"]]: got.append("under")
+        p["ms"] = got
         _log(st, f"{p['name']} 완주 ({_fmt(p['done'])})")
         _mj_tick(st); return None
     if a == "giveup":
@@ -334,7 +343,8 @@ def _view(st, me):
     else:
         v.update(size=st["size"], lv=MJ_LV[st["size"]], seed=st.get("seed"),
                  t0=st.get("t0"), now=now)
-        v["players"] = [{"i": i, "name": p["name"], "ai": p["ai"],
+        v["ms"] = st.get("ms") or []; v["under"] = MJ_UNDER[st["size"]]
+        v["players"] = [{"i": i, "name": p["name"], "ai": p["ai"], "ms": p.get("ms") or [],
                          "prog": round(_mj_prog(st, p, now), 3), "done": p["done"]} for i, p in enumerate(P)]
     return v
 
@@ -354,6 +364,11 @@ def _who(st, tok):
     for i, p in enumerate(st["p"]):
         if p["tok"] and secrets.compare_digest(p["tok"], tok): return i
     return None
+
+
+def _busy(st):
+    """패를 돌리는 중(섯다 베팅)·달리는 중(마작)이면 자리를 못 바꾼다. 판과 판 사이엔 바꿀 수 있다."""
+    return (st["kind"] == "sd" and st["phase"] == "bet") or (st["kind"] == "mj" and st["phase"] == "run")
 
 
 def _tick(st):
@@ -411,9 +426,13 @@ def room_join(code):
             if not st: return jsonify(ok=False, err="없는 방이다"), 404
             if st.get("kind", "sd") == "sd" and "kind" not in st: return jsonify(ok=False, err="옛날 방이다 — 새로 열어라"), 410
             if len(st["p"]) >= st["cap"]: return jsonify(ok=False, err="자리가 꽉 찼다"), 409
-            if st.get("started") and st["kind"] == "sd": return jsonify(ok=False, err="이미 판이 돌고 있다"), 409
+            if st.get("started") and st["kind"] == "sd" and st["phase"] == "bet":
+                return jsonify(ok=False, err="지금 패를 돌리는 중이다 — 이 판 끝나면 다시 눌러라"), 409
+            if st["kind"] == "mj" and st["phase"] == "run":
+                return jsonify(ok=False, err="지금 달리는 중이다 — 이 판 끝나면 다시 눌러라"), 409
             p = _player(j.get("name") or f"산 자{len(st['p']) + 1}")
             if p["name"] in {q["name"] for q in st["p"]}: p["name"] = (p["name"][:8] + str(len(st["p"]) + 1))
+            if st.get("started") and st["kind"] == "sd": p["ready"] = False      # 판 사이에 들어온 사람은 다음 판부터
             st["p"].append(p); _log(st, f"{p['name']} 입장 ({len(st['p'])}/{st['cap']})")
             _save(cur, st)
             me = len(st["p"]) - 1
@@ -463,16 +482,28 @@ def room_act(code):
             err = None
             if a == "addai":
                 if me != 0: err = "방장만 한다"
-                elif st.get("started") and st["kind"] == "sd": err = "판이 이미 돌고 있다"
-                elif len(st["p"]) >= st["cap"]: err = "자리가 꽉 찼다"
+                elif _busy(st): err = "판이 도는 중이다 — 끝나고 앉혀라"
+                elif len(st["p"]) >= st["cap"]: err = "자리가 꽉 찼다 — 최대 인원을 늘려라"
                 else:
                     lv = max(1, min(3, int(j.get("lv") or 2)))
                     st["p"].append(_player(_ai_name(st), ai=lv)); _log(st, f"컴퓨터 {st['p'][-1]['name']} 착석 ({AI_LV[lv]})")
             elif a == "kick":
                 k = int(j.get("i") or -1)
-                if me != 0 or k <= 0 or k >= len(st["p"]) or (st.get("started") and st["kind"] == "sd"): err = "못 뺀다"
+                if me != 0 or k <= 0 or k >= len(st["p"]) or _busy(st): err = "못 뺀다 (판이 도는 중엔 못 뺀다)"
                 else:
                     _log(st, f"{st['p'][k]['name']} 퇴장"); st["p"].pop(k)
+                    st["res"] = None
+                    if st.get("dealer", 0) >= len(st["p"]): st["dealer"] = 0
+                    if st["kind"] == "sd" and st.get("started") and len([q for q in st["p"] if not q["out"]]) <= 1:
+                        st["phase"] = "over"
+            elif a == "cap":
+                try: n = int(j.get("v") or 0)
+                except Exception: n = 0
+                if me != 0: err = "방장만 바꾼다"
+                elif not 2 <= n <= 6: err = "2~6명만 된다"
+                elif n < len(st["p"]): err = f"지금 {len(st['p'])}명이 앉아 있다 — 먼저 빼고 줄여라"
+                else:
+                    st["cap"] = n; _log(st, f"방장이 최대 인원을 {n}명으로 바꿨다")
             elif a == "start":
                 if me != 0: err = "방장만 시작한다"
                 elif len(st["p"]) < 2: err = "적어도 둘은 있어야 한다 — 컴퓨터를 앉혀라"
