@@ -197,6 +197,7 @@ function draw(j){
  $('sBody').querySelectorAll('.it').forEach(e=>e.onclick=()=>{const m=marks[e.dataset.k];if(m){map.panTo(m.getLatLng());focus(e.dataset.k)}});
  $('bReq').onclick=()=>copy(reqText(j),'영상 요청 목록을 복사했습니다');
  $('bAdd').onclick=addForm;
+ setTimeout(()=>{map.invalidateSize();if(circle)map.fitBounds(circle.getBounds(),{padding:[24,24]})},60);
 }
 function reqText(j){const L1=[],by={};
  L1.push('[CCTV 영상 확보 대상] '+(j.label||'')+' '+(j.gov||((j.sido||'')+' '+(j.sgg||'')).trim()));
