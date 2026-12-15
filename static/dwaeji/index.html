@@ -164,7 +164,7 @@ $('go').onclick=async()=>{
     const draw=(ps)=>{$('res').querySelectorAll('.pick').forEach(x=>x.remove());ps.forEach((p,i)=>{
       const el=document.createElement('div');el.className='pick';
       const q=encodeURIComponent(p.q||region+' '+p.name);
-      el.innerHTML=`<span class="no">🐷 ${i+1}번 냄새</span>
+      el.innerHTML=`<span class="no">🐷 ${i+1}번째 냄새</span>
         <div class="phs" data-pi="${i}" hidden></div>
         <h3>${esc(p.name)}${isSaved(p.name)?'<span class="savedB">⭐ 찜해 두신 곳</span>':''}</h3><div class="area">📍 ${esc(p.area)}</div>
         <div class="dish">🍽 ${esc(p.dish)}</div>
