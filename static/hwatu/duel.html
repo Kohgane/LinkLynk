@@ -104,6 +104,7 @@ button:disabled{opacity:.35}
  <h2 id="cnt">자리</h2>
  <div class="seats" id="seats"></div>
  <div id="hostBox" style="display:flex;flex-direction:column;gap:8px">
+  <div><label>최대 인원 (방장이 언제든 바꿈)</label><div class="seg capSeg" id="capW"><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button><button data-v="6">6</button></div></div>
   <div class="row"><button id="ai1">+ 컴퓨터(순둥)</button><button id="ai2">+ 컴퓨터(보통)</button><button id="ai3">+ 컴퓨터(독함)</button></div>
   <button class="pri" id="st">이 인원으로 시작</button>
  </div>
@@ -121,7 +122,18 @@ button:disabled{opacity:.35}
  <button class="pri" id="rd" hidden>다음 판</button>
  <div class="err" id="e2"></div>
  <div class="log" id="lg"></div>
- <div class="share">방 코드 <b id="tc"></b> · <a href="#" id="leave" style="color:var(--dim)">나가기</a></div>
+ <div class="share">방 코드 <b id="tc"></b> · <a href="#" id="rmT" style="color:var(--gl2)">⚙ 방 설정·초대</a> · <a href="#" id="leave" style="color:var(--dim)">나가기</a></div>
+ <div class="card" id="rmBox" hidden>
+  <h2>방 설정 · 초대</h2>
+  <div class="row"><button class="gold" id="sh2">링크 보내기</button><button id="cp2">링크 복사</button></div>
+  <div class="share" id="sl2"></div>
+  <div id="rmHost" style="display:flex;flex-direction:column;gap:8px">
+   <div><label>최대 인원 <small id="rmCnt" style="color:var(--dim)"></small></label><div class="seg capSeg" id="capT"><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button><button data-v="6">6</button></div></div>
+   <div class="row"><button id="tai1">+ 컴퓨터(순둥)</button><button id="tai2">+ 컴퓨터(보통)</button><button id="tai3">+ 컴퓨터(독함)</button></div>
+   <div class="seats" id="seats2"></div>
+   <div class="note" style="font-size:12.5px">패를 돌리는 중엔 못 바꾼다 — 판과 판 사이에 바꾸면 다음 판부터 적용된다. 새로 들어온 사람은 패 200개로 시작.</div>
+  </div>
+ </div>
 </section>
 </div>
 <script src="/hwatu/fx.js"></script>
@@ -163,6 +175,11 @@ async function act(a,x){if(busy)return;busy=true;$('e2').textContent=$('e3').tex
 $('bd').onclick=()=>act('die');$('bc').onclick=()=>act('call');$('br').onclick=()=>act('raise');$('rd').onclick=()=>act('ready');
 $('ai1').onclick=()=>act('addai',{lv:1});$('ai2').onclick=()=>act('addai',{lv:2});$('ai3').onclick=()=>act('addai',{lv:3});$('st').onclick=()=>act('start');
 $('seats').addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(b)act('kick',{i:+b.dataset.k})});
+$('seats2').addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(b)act('kick',{i:+b.dataset.k})});
+document.querySelectorAll('.capSeg').forEach(g=>g.addEventListener('click',e=>{const b=e.target.closest('button');if(b)act('cap',{v:+b.dataset.v})}));
+$('tai1').onclick=()=>act('addai',{lv:1});$('tai2').onclick=()=>act('addai',{lv:2});$('tai3').onclick=()=>act('addai',{lv:3});
+$('rmT').onclick=e=>{e.preventDefault();$('rmBox').hidden=!$('rmBox').hidden;if(!$('rmBox').hidden)$('rmBox').scrollIntoView({behavior:'smooth',block:'nearest'})};
+$('sh2').onclick=()=>$('sh').onclick();$('cp2').onclick=()=>{copy(link());$('sl2').textContent='복사됨: '+link()};
 $('leave').onclick=e=>{e.preventDefault();clearTimeout(timer);CODE=TOK=V=null;PV=null;history.replaceState(null,'','/hwatu/duel.html');$('lobby').hidden=false;$('wait').hidden=$('table').hidden=true};
 async function poll(){clearTimeout(timer);if(!CODE)return;if(!document.hidden&&!busy){const j=await api('/api/hwatu/room/'+CODE+'?t='+encodeURIComponent(TOK));if(j.ok)render(j.v);else if(j.err&&/없는|아니다|옛날/.test(j.err)){$('e2').textContent=$('e3').textContent=j.err}}
  if(CODE)timer=setTimeout(poll,document.hidden?4000:(V&&V.phase==='bet'?900:1500))}
@@ -175,9 +192,15 @@ function render(v){const pv=PV;PV=v;V=v;$('lobby').hidden=true;
   $('cnt').textContent='자리 '+P.length+' / '+v.cap;
   $('seats').innerHTML=P.map((p,i)=>'<div class="seat"><span>'+(p.ai?'🤖':'👤')+'</span><b>'+esc(p.name)+(i===v.me?' (나)':'')+(i===0?' · 방장':'')+'</b><small>'+(p.ai?['','순둥','보통','독함'][p.ai]:'')+'</small>'+(v.host&&i>0?'<button data-k="'+i+'">빼기</button>':'')+'</div>').join('')+
    Array.from({length:v.cap-P.length},()=>'<div class="seat" style="opacity:.45"><span>⌛</span><b>빈자리</b><small>친구 or 컴퓨터</small></div>').join('');
-  $('hostBox').hidden=!v.host;$('gw').hidden=v.host;const full=P.length>=v.cap;['ai1','ai2','ai3'].forEach(id=>$(id).disabled=full);$('st').disabled=P.length<2;
+  $('hostBox').hidden=!v.host;$('gw').hidden=v.host;document.querySelectorAll('.capSeg button').forEach(b=>{b.classList.toggle('on',+b.dataset.v===v.cap);b.disabled=+b.dataset.v<P.length});const full=P.length>=v.cap;['ai1','ai2','ai3'].forEach(id=>$(id).disabled=full);$('st').disabled=P.length<2;
   $('st').textContent=P.length<2?'혼자는 못 한다 — 컴퓨터를 앉혀라':'이 인원('+P.length+'명)으로 시작';return}
- $('tc').textContent=v.code;const r=v.res,show=v.phase!=='bet';const winners=(r&&r.win)||[];
+ $('tc').textContent=v.code;$('sl2').textContent=$('sl2').textContent||link();
+ $('rmHost').hidden=!v.host;$('rmCnt').textContent='· 지금 '+P.length+'명 앉음';
+ document.querySelectorAll('.capSeg button').forEach(b=>{b.classList.toggle('on',+b.dataset.v===v.cap);b.disabled=+b.dataset.v<P.length});
+ const busyT=v.phase==='bet';['tai1','tai2','tai3'].forEach(id=>$(id).disabled=busyT||P.length>=v.cap);
+ $('seats2').innerHTML=P.map((p,i)=>'<div class="seat"><span>'+(p.ai?'🤖':'👤')+'</span><b>'+esc(p.name)+(i===v.me?' (나)':'')+(i===0?' · 방장':'')+'</b><small>'+(p.out?'탈락':p.chips)+'</small>'+(v.host&&i>0&&!busyT?'<button data-k="'+i+'">빼기</button>':'')+'</div>').join('')+
+  Array.from({length:Math.max(0,v.cap-P.length)},()=>'<div class="seat" style="opacity:.45"><span>⌛</span><b>빈자리</b><small>링크로 초대</small></div>').join('');
+ const r=v.res,show=v.phase!=='bet';const winners=(r&&r.win)||[];
  $('opps').innerHTML=P.map((p,i)=>i===v.me?'':'<div class="op'+(v.phase==='bet'&&v.turn===i?' turn':'')+(p.fold?' fold':'')+(p.out?' out':'')+(show&&winners.includes(i)?' win':'')+'">'+
    '<div class="nm">'+(p.ai?'🤖 ':'')+esc(p.name)+(v.dealer===i?' ·선':'')+'</div><div class="ch">'+p.chips+'</div>'+
    '<div class="mini">'+(p.hand?p.hand.map(c=>card(c,1)).join(''):(p.n?card(null,1)+card(null,1):''))+'</div>'+
@@ -210,4 +233,4 @@ function fx(pv,v){const F=window.KGFX;if(!F||!pv)return;const P=v.players,me=P[v
    if(v.phase==='over'){const al=P.filter(p=>!p.out);setTimeout(()=>al[0]===me?(F.stamp('최종 승리','big','🏆'),F.coins($('pt'),$('mc'),24)):F.stamp('끝','lose',(al[0]?al[0].name:'')+' 최종 승리'),1700)}},450)}}
 (function(){const h=((new URLSearchParams(location.search)).get('r')||location.hash.slice(1)).toUpperCase().replace(/[^A-Z0-9]/g,'');if(!h)return;const t=LS.get('hd_t_'+h,'');
  if(t){CODE=h;TOK=t;api('/api/hwatu/room/'+h+'?t='+encodeURIComponent(t)).then(j=>{if(j.ok){render(j.v);poll();subPush()}else{CODE=TOK=null;$('cc').value=h;$('e1').textContent=j.err||''}})}else{$('cc').value=h;$('jn').focus()}})();
-</script><script src="/hwatu/jokbo.js?v=1" data-watch="me"></script><script src="/hwatu/glam.js?v=1"></script></body></html>
+</script><script src="/hwatu/jokbo.js?v=2" data-watch="me"></script><script src="/hwatu/appopen.js?v=1" data-pkg="app.jeoseunghwatu.twa" data-scheme="kghwatu" data-name="저승화투"></script><script src="/hwatu/glam.js?v=1"></script></body></html>
