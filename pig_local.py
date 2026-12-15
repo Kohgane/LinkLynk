@@ -10,54 +10,145 @@ from concurrent.futures import ThreadPoolExecutor
 AD = re.compile(r'체험단|협찬|원고료|소정의|제공받아|지원받아|업체로부터')
 CHAIN = re.compile(r'(맥도날드|버거킹|롯데리아|KFC|스타벅스|이디야|투썸|파리바게뜨|뚜레쥬르|본죽|김밥천국|맘스터치|서브웨이|도미노|피자헛|교촌|BBQ|bhc|굽네|'
                    r'McDonald|Burger King|Starbucks|Subway|Domino|Pizza Hut|Hooters|Costa|Luckin|瑞幸|麦当劳|肯德基|星巴克|必胜客|汉堡王|德克士|Tim Hortons|Shake Shack|Wagas)', re.I)
-# 음식 칩마다: 검색어 · 반드시 맞아야 할 업종 · 섞이면 안 되는 업종(고기 골랐는데 쌀국수 나오던 문제)
-FOODS = [
-    ('국밥', ['국밥', '해장국', '순대국', '곰탕', '설렁탕', '감자탕'],
-     r'국밥|해장|곰탕|설렁탕|순대|감자탕|추어탕|내장탕|선지|수육|돼지국|소머리|육개장|탕', r'베트남|쌀국수|태국|일식|양식|중식|카페|분식'),
-    ('고기', ['고기집', '삼겹살', '소고기 구이', '갈비', '곱창', '한우'],
-     r'육류|고기|구이|삼겹|목살|갈비|곱창|막창|대창|한우|소고기|돼지|양꼬치|양갈비|닭갈비|족발|보쌈|숯불|정육|특수부위|오리|불고기', r'베트남|쌀국수|태국|인도|멕시칸|카페|분식|일식당|라멘|초밥|국수|칼국수|냉면|피자|버거|치킨'),
-    ('회', ['횟집', '해산물', '조개구이', '장어', '아구찜'],
-     r'회|해산물|해물|생선|수산|조개|장어|아구|대게|킹크랩|굴|전복|낙지|쭈꾸미|주꾸미|복어|매운탕|물회|초밥|오마카세', r'베트남|쌀국수|태국|카페|분식|치킨|피자'),
-    ('면', ['칼국수', '국수', '냉면', '막국수', '밀면'],
-     r'국수|칼국수|냉면|막국수|밀면|수제비|우동|소바|면요리|콩국수|잔치국수|비빔국수|라멘', r'카페|술집|호프'),
-    ('백반', ['백반', '한정식', '기사식당', '가정식', '쌈밥'],
-     r'백반|한정식|한식|가정식|기사식당|정식|쌈밥|보리밥|비빔밥|청국장|된장|생선구이|제육|밥집', r'베트남|쌀국수|태국|일식|양식|중식|카페|술집|호프'),
-    ('분식', ['분식', '떡볶이', '김밥', '시장 먹거리', '만두'],
-     r'분식|떡볶이|김밥|순대|튀김|만두|어묵|호떡|시장|핫도그', r'카페|술집|호프'),
-    ('중식', ['중국집', '짬뽕', '짜장면', '중화요리', '딤섬'],
-     r'중식|중국|중화|짜장|짬뽕|탕수육|딤섬|만두|마라|양꼬치', r'카페|술집|호프'),
-    ('빵', ['빵집', '베이커리', '디저트', '제과점'],
-     r'베이커리|빵|제과|디저트|케이크|도넛|떡|과자|카페', r'술집|호프'),
-]
+# 음식 종류 — 캐치테이블·다이닝코드처럼 대분류 > 세부(소고기/돼지고기/뷔페…) 2단계.
+# (대분류, 검색어, 업종에 꼭 있어야 할 말, 섞이면 안 되는 업종)
+FOODS = {
+    '고기·구이': (['고기집', '삼겹살', '소고기 구이', '갈비', '곱창', '한우'],
+              r'육류|고기|구이|삼겹|목살|갈비|곱창|막창|대창|한우|소고기|돼지|양꼬치|양갈비|닭갈비|족발|보쌈|숯불|정육|특수부위|오리|불고기|무한리필',
+              r'베트남|쌀국수|태국|인도|멕시칸|카페|분식|일식당|라멘|초밥|국수|칼국수|냉면|피자|버거|치킨'),
+    '국밥·탕': (['국밥', '해장국', '순대국', '곰탕', '설렁탕', '감자탕'],
+             r'국밥|해장|곰탕|설렁탕|순대|감자탕|추어탕|내장탕|선지|수육|돼지국|소머리|육개장|갈비탕|도가니|탕', r'베트남|쌀국수|태국|일식|양식|중식|카페|분식'),
+    '회·해산물': (['횟집', '해산물', '조개구이', '장어', '아구찜'],
+              r'회|해산물|해물|생선|수산|조개|장어|아구|대게|킹크랩|굴|전복|낙지|쭈꾸미|주꾸미|복어|매운탕|물회|초밥|오마카세|게장', r'베트남|쌀국수|태국|카페|분식|치킨|피자'),
+    '면·국수': (['칼국수', '국수', '냉면', '막국수', '밀면'],
+             r'국수|칼국수|냉면|막국수|밀면|수제비|우동|소바|면요리|콩국수|라멘|쌀국수', r'카페|술집|호프'),
+    '한식·백반': (['백반', '한정식', '기사식당', '가정식', '쌈밥'],
+              r'백반|한정식|한식|가정식|기사식당|정식|쌈밥|보리밥|비빔밥|청국장|된장|생선구이|제육|밥집|찌개|찜|전골', r'베트남|쌀국수|태국|일식|양식|중식|카페|술집|호프'),
+    '분식·시장': (['분식', '떡볶이', '김밥', '시장 먹거리', '만두'],
+              r'분식|떡볶이|김밥|순대|튀김|만두|어묵|호떡|시장|핫도그|빈대떡|전집', r'카페|술집|호프'),
+    '중식': (['중국집', '짬뽕', '짜장면', '중화요리', '딤섬'],
+           r'중식|중국|중화|짜장|짬뽕|탕수육|딤섬|만두|마라|훠궈|양꼬치', r'카페|호프'),
+    '일식': (['일식', '초밥', '돈가스', '라멘', '이자카야'],
+           r'일식|일본|초밥|스시|오마카세|돈가스|돈까스|카츠|라멘|우동|소바|이자카야|덮밥|규동|텐동|야키토리|오코노미|사시미', r'카페|호프'),
+    '양식': (['양식', '파스타', '스테이크', '피자', '수제버거'],
+           r'양식|이탈리|파스타|피자|스테이크|프렌치|버거|브런치|비스트로|레스토랑|그릴', r'카페|호프'),
+    '아시안': (['쌀국수', '태국음식', '인도 커리', '타코'],
+            r'베트남|쌀국수|태국|인도|커리|카레|멕시|타코|아시아|동남아|말레이|인도네시아|중동|케밥|분짜|팟타이', r'카페|호프'),
+    '뷔페': (['뷔페', '한식뷔페', '호텔 뷔페', '무한리필', '해산물 뷔페'],
+           r'뷔페|무한리필|샐러드바|씨푸드', r'카페|호프'),
+    '빵·디저트': (['빵집', '베이커리', '디저트', '제과점'],
+              r'베이커리|빵|제과|디저트|케이크|도넛|떡|과자|카페', r'술집|호프'),
+}
+# 세부 종류 — (검색어, 가게 업종·이름·후기 중 어디든 있어야 할 말). 업종이 '육류,고기요리'처럼 뭉뚱그려진 집은 후기로 가린다.
+SUBS = {
+    '한우·소고기': (['한우', '소고기 구이', '차돌박이', '숙성 소고기'], r'한우|소고기|우대|등심|안심|차돌|우설|소갈비|육회|와규|채끝|숙성육|살치|부채살|꽃등심'),
+    '돼지고기': (['삼겹살', '돼지고기 구이', '흑돼지', '목살', '특수부위'], r'삼겹|목살|돼지|항정|가브리|흑돼지|갈매기|껍데기|돼지갈비|특수부위|오겹'),
+    '곱창·막창': (['곱창', '막창', '대창'], r'곱창|막창|대창|특양|양곱창|염통'),
+    '닭·오리': (['닭갈비', '닭한마리', '오리고기', '백숙'], r'닭|오리|백숙|삼계'),
+    '양고기': (['양고기', '양갈비', '양꼬치'], r'양고기|양갈비|양꼬치|램'),
+    '갈비': (['갈비', '돼지갈비', '소갈비'], r'갈비'),
+    '족발·보쌈': (['족발', '보쌈'], r'족발|보쌈'),
+    '돼지국밥': (['돼지국밥', '순대국밥'], r'돼지국밥|순대국'),
+    '설렁탕·곰탕': (['설렁탕', '곰탕', '도가니탕'], r'설렁탕|곰탕|도가니'),
+    '해장국': (['해장국', '선지해장국', '뼈해장국'], r'해장'),
+    '감자탕': (['감자탕', '뼈다귀'], r'감자탕|뼈다귀'),
+    '추어탕·갈비탕': (['추어탕', '갈비탕'], r'추어|갈비탕'),
+    '횟집': (['횟집', '활어회', '물회'], r'횟집|활어|물회|사시미|회센터|모둠회'),
+    '조개·장어': (['조개구이', '장어구이', '굴'], r'조개|장어|굴|전복'),
+    '게·대게': (['대게', '킹크랩', '간장게장'], r'대게|킹크랩|게장|꽃게|홍게|털게'),
+    '아구·생선찜': (['아구찜', '생선조림', '복어'], r'아구|아귀|생선|조림|복어|매운탕|코다리'),
+    '초밥·오마카세': (['초밥', '스시 오마카세', '오마카세'], r'초밥|스시|오마카세'),
+    '칼국수': (['칼국수', '수제비'], r'칼국수|수제비'),
+    '냉면·막국수': (['냉면', '평양냉면', '막국수', '밀면'], r'냉면|막국수|밀면'),
+    '잔치·비빔국수': (['잔치국수', '비빔국수', '콩국수'], r'잔치|비빔국수|콩국수|멸치국수'),
+    '우동·라멘': (['우동', '라멘', '소바'], r'우동|라멘|소바'),
+    '백반·가정식': (['백반', '가정식', '기사식당'], r'백반|가정식|기사식당|밥집|집밥'),
+    '한정식': (['한정식'], r'한정식'),
+    '찌개·전골': (['김치찌개', '청국장', '전골', '찜'], r'찌개|청국장|된장|전골|찜'),
+    '쌈밥·보리밥': (['쌈밥', '보리밥', '비빔밥'], r'쌈밥|보리밥|비빔밥'),
+    '생선구이': (['생선구이', '고등어구이'], r'생선구이|고등어|갈치'),
+    '떡볶이': (['떡볶이'], r'떡볶이'),
+    '김밥': (['김밥'], r'김밥'),
+    '만두': (['만두'], r'만두'),
+    '시장 먹거리': (['시장 먹거리', '빈대떡', '전집'], r'시장|빈대떡|전집|부침|튀김|순대'),
+    '짜장·짬뽕': (['짬뽕', '짜장면', '중국집'], r'짜장|짬뽕|탕수육|중국집|중화'),
+    '딤섬': (['딤섬', '샤오롱바오'], r'딤섬|샤오롱|소룡포'),
+    '마라·훠궈': (['마라탕', '훠궈', '마라샹궈'], r'마라|훠궈'),
+    '양꼬치': (['양꼬치'], r'양꼬치'),
+    '돈가스': (['돈가스', '돈까스'], r'돈가스|돈까스|카츠'),
+    '덮밥': (['규동', '텐동', '덮밥'], r'덮밥|규동|텐동|사케동|가츠동'),
+    '이자카야': (['이자카야', '야키토리'], r'이자카야|야키토리|꼬치|선술집'),
+    '파스타·피자': (['파스타', '피자'], r'파스타|피자|이탈리'),
+    '스테이크': (['스테이크', '스테이크하우스'], r'스테이크'),
+    '버거': (['수제버거'], r'버거'),
+    '브런치': (['브런치'], r'브런치'),
+    '베트남': (['쌀국수', '분짜', '베트남음식'], r'베트남|쌀국수|분짜|반미'),
+    '태국': (['태국음식', '팟타이'], r'태국|팟타이|똠양'),
+    '인도·커리': (['인도음식', '커리'], r'인도|커리|카레|탄두리'),
+    '멕시칸': (['타코', '부리또'], r'멕시|타코|부리또'),
+    '한식뷔페': (['한식뷔페'], r'한식\s*뷔페'),
+    '호텔뷔페': (['호텔 뷔페'], r'호텔'),
+    '해산물뷔페': (['해산물 뷔페', '씨푸드 뷔페'], r'해산물\s*뷔페|씨푸드|시푸드'),
+    '고기 무한리필': (['고기 무한리필', '고기 뷔페'], r'무한리필|고기\s*뷔페'),
+    '샐러드바': (['샐러드바'], r'샐러드바|샐러드\s*뷔페'),
+    '빵집': (['빵집', '베이커리'], r'빵|베이커리|제과'),
+    '케이크': (['케이크'], r'케이크'),
+    '떡·한과': (['떡집', '한과'], r'떡|한과'),
+    '도넛': (['도넛'], r'도넛'),
+}
+# 캐치테이블식 편의 조건 — 후기에 그 말이 나온 집만(모자라면 앞으로 당김)
+NEEDS = {'주차': r'주차', '룸·단체석': r'룸|단체석|단체|회식|프라이빗|별실', '혼밥 가능': r'혼밥|1인|혼자',
+         '예약 가능': r'예약', '심야·24시': r'24시|새벽|심야|늦게까지|야식', '콜키지': r'콜키지',
+         '아이 동반': r'아이랑|아이와|아기|유아|키즈|아기의자', '반려동물': r'반려|애견|강아지|펫'}
 # 오픈스트리트맵 cuisine 꼬리표로 거르는 해외용
-FOODS_OSM = {'국밥': r'soup|korean', '고기': r'bbq|barbecue|grill|steak|meat|yakiniku|korean_bbq|churrasco|kebab|hot_pot',
-             '회': r'seafood|fish|sushi|oyster', '면': r'noodle|ramen|udon|soba|pho|pasta|lamian',
-             '백반': r'korean|regional|local|home', '분식': r'street|snack|dumpling|korean',
-             '중식': r'chinese|dumpling|dim_sum|sichuan|cantonese|hot_pot', '빵': r'bakery|pastry|cake|dessert|coffee'}
-FOODK = {k: q[0] for k, q, _o, _n in FOODS}
+FOODS_OSM = {'국밥·탕': r'soup|korean', '고기·구이': r'bbq|barbecue|grill|steak|meat|yakiniku|korean_bbq|churrasco|kebab|hot_pot',
+             '회·해산물': r'seafood|fish|sushi|oyster', '면·국수': r'noodle|ramen|udon|soba|pho|lamian',
+             '한식·백반': r'korean|regional|local|home', '분식·시장': r'street|snack|dumpling|korean',
+             '중식': r'chinese|dumpling|dim_sum|sichuan|cantonese|hot_pot', '빵·디저트': r'bakery|pastry|cake|dessert|coffee',
+             '일식': r'japanese|sushi|ramen|udon|tonkatsu|izakaya', '양식': r'italian|pizza|pasta|steak|burger|french|american',
+             '아시안': r'vietnamese|thai|indian|mexican|asian|curry|pho', '뷔페': r'buffet'}
+_OLD = {'국밥': '국밥·탕', '고기': '고기·구이', '회': '회·해산물', '면': '면·국수', '백반': '한식·백반', '분식': '분식·시장', '중식': '중식', '빵': '빵·디저트'}
+FOODK = {k: v[0][0] for k, v in FOODS.items()}
 
 
 def _fspec(food):
-    f = food or ''
-    if '아무' in f:
+    """'고기·구이>돼지고기' → 대분류·세부 사양. 예전 칩 글자('고기·구이', '중식 노포')도 받는다."""
+    f = (food or '').strip()
+    if not f or '아무' in f:
         return None
-    for k, qs, ok, no in FOODS:
-        if k in f:
-            return {'k': k, 'qs': qs, 'ok': re.compile(ok), 'no': re.compile(no), 'osm': re.compile(FOODS_OSM.get(k, '$^'), re.I)}
-    return None
+    main, _, sub = f.partition('>')
+    main = main.strip(); sub = sub.strip()
+    if main not in FOODS:
+        main = next((v for k, v in _OLD.items() if k in main), '')
+    if main not in FOODS:
+        return None
+    qs, ok, no = FOODS[main]
+    sp = {'k': main, 'qs': qs, 'ok': re.compile(ok), 'no': re.compile(no),
+          'osm': re.compile(FOODS_OSM.get(main, '$^'), re.I), 'sub': None, 'subre': None}
+    if sub in SUBS:
+        sp['sub'] = sub; sp['qs'] = SUBS[sub][0] + qs[:1]; sp['subre'] = re.compile(SUBS[sub][1])
+    return sp
 
 
 def food_ok(c, food):
-    """후보 하나가 고른 음식 종류에 맞는지 — 업종(카테고리)으로 판정, 업종이 비면 상호로."""
+    """후보 하나가 고른 음식 대분류에 맞는지 — 업종(카테고리)으로 판정, 업종이 비면 상호로. (세부는 후기까지 보고 sub_ok)"""
     sp = _fspec(food)
     if not sp:
         return True
     cat = c.get('cat') or ''
-    if sp['no'].search(cat):
+    if sp['no'].search(cat) and not (sp['subre'] and sp['subre'].search(cat)):
         return False
     if cat.strip(' >'):
-        return bool(sp['ok'].search(cat) or sp['osm'].search(cat))
+        return bool(sp['ok'].search(cat) or sp['osm'].search(cat) or (sp['subre'] and sp['subre'].search(cat + c.get('title', ''))))
     return bool(sp['ok'].search(c.get('title') or ''))       # 업종이 비었을 때만 상호로
+
+
+def sub_ok(c, food, texts=''):
+    """세부 종류(소고기/돼지고기/뷔페…)를 골랐으면 업종·상호·후기 중 하나에 그 말이 있어야 한다."""
+    sp = _fspec(food)
+    if not sp or not sp['subre']:
+        return True
+    return bool(sp['subre'].search((c.get('cat') or '') + ' ' + (c.get('title') or '') + ' ' + (texts or '')))
 
 
 def _branch(name):
@@ -174,7 +265,7 @@ def _reviews(names, area, strict=False, branch=''):
     out, seen = [], set()
     keys = [re.sub(r'\s', '', k)[:5].lower() for k in names if k]
     bk = re.sub(r'\s', '', branch)[:-1] if branch else ''           # '종로점' → '종로'
-    sc = {'blog': 0, 'cafe': 0, 'local': 0}
+    sc = {'blog': 0, 'cafe': 0, 'local': 0, 'txt': ''}
     for it in its:
         d, t = _strip(it.get('description')), _strip(it.get('title'))
         if len(d) < 30 or d[:40] in seen or AD.search(d + t) or 'copyright' in d.lower():
@@ -186,7 +277,7 @@ def _reviews(names, area, strict=False, branch=''):
             continue
         if not re.search(r'맛|메뉴|먹|식당|국물|고기|가격|위안|웨이팅|주문|요리|음식', d):   # 원·면 한 글자는 '2천억 원' 같은 남의 얘기까지 걸러 못 낸다
             continue
-        seen.add(d[:40])
+        seen.add(d[:40]); sc['txt'] += ' ' + t + ' ' + d
         sc['cafe' if it['_k'] == 'cafearticle' else 'blog'] += 1
         if LOCALW.search(d + t):
             sc['local'] += 1
@@ -223,11 +314,13 @@ def _km(a, b, c, d):
     return math.sqrt(x * x + y * y) * 6371
 
 
-def _kr(region, food, lat=None, lng=None):
+def _kr(region, food, lat=None, lng=None, need=()):
     toks = [t for t in re.split(r'\s+', region) if len(t) >= 2]
     sp = _fspec(food)
     if sp:   # 음식을 골랐으면 검색어 전부를 그 음식으로 — '맛집·노포' 같은 넓은 말이 다른 음식을 끌고 왔다
         qs = ['%s %s' % (region, x) for x in sp['qs']] + ['%s %s %s' % (region, sp['qs'][0], x) for x in ('맛집', '노포', '현지인 맛집')]
+        if sp['sub']:
+            qs = qs[:6] + ['%s %s %s' % (region, sp['qs'][1] if len(sp['qs']) > 1 else sp['qs'][0], '맛집')] + qs[6:]
     else:
         qs = ['%s %s' % (region, x) for x in ['맛집', '노포', '현지인 맛집', '오래된 식당', '한식', '밥집', '기사식당', '시장 맛집']]
     rows, seen = [], set()
@@ -244,7 +337,7 @@ def _kr(region, food, lat=None, lng=None):
         c = {'title': t, 'road': road, 'cat': cat, 'cc': '', 'src': src}
         if la:
             c['lat'], c['lng'] = la, lo
-        if re.search(r'카페|커피|술집|호프|바\b|주점|포차', cat) and not (sp and sp['k'] == '빵'):
+        if re.search(r'카페|커피|술집|호프|바\b|주점|포차', cat) and not (sp and (sp['k'] == '빵·디저트' or sp['sub'] == '이자카야')):
             return
         if not food_ok(c, food):
             return
@@ -289,10 +382,33 @@ def _kr(region, food, lat=None, lng=None):
         n = sc['blog'] + sc['cafe']
         if _branch(c['title']) and n < 2:              # 체인 지점: 그 지점 후기가 2개 미만이면 판단 근거 없음 → 뺀다
             continue
+        if not sub_ok(c, food, sc['txt']):             # 세부(돼지고기·한우·뷔페…)가 업종·상호·후기 어디에도 없으면 뺀다
+            continue
         c['score'] = sc['blog'] + 2 * sc['cafe'] + 2 * sc['local']   # 동네 카페 글·'노포/단골' 언급에 가중
+        c['_txt'] = sc['txt']
         keep.append(c)
     if sum(1 for c in keep if c['blogs']) >= 6:
         keep = [c for c in keep if c['blogs']]
+    nd = [(k, re.compile(NEEDS[k])) for k in (need or ()) if k in NEEDS]
+    if nd:   # 편의 조건: 후기를 한 번 더 그 말로 찾아 본다(예: '종로 미도갈비 주차')
+        words = ' '.join(k.split('·')[0].replace(' 가능', '') for k, _ in nd)
+        def more(c):
+            try:
+                return ' '.join(_strip(i.get('title')) + ' ' + _strip(i.get('description'))
+                                for kind in ('blog', 'cafearticle') for i in _naver(kind, '%s %s %s' % (area, c['title'], words), 10))
+            except Exception:
+                return ''
+        with ThreadPoolExecutor(10) as ex:
+            extra = list(ex.map(more, keep[:18]))
+        for c, ex_t in zip(keep, extra + [''] * len(keep)):
+            t = c.get('_txt', '') + ' ' + ex_t
+            c['tags'] = [k for k, r in nd if r.search(t)]
+            c['score'] += 4 * len(c['tags'])
+        full = [c for c in keep if len(c.get('tags') or []) == len(nd)]
+        if len(full) >= 4:                              # 조건 다 맞는 집이 4곳 넘으면 그 집들만
+            keep = full
+    for c in keep:
+        c.pop('_txt', None)
     keep.sort(key=lambda c: -c['score'])
     return keep[:16]
 
@@ -314,6 +430,8 @@ def _glob(region, food, lat, lng):
     except Exception:
         pass
     am = 'cafe' if '빵' in (food or '') else 'restaurant'
+    if '뷔페' in (food or ''):
+        am = 'restaurant'
     rows, seen = [], set()
     for span in (0.015, 0.03):
         vb = '%f,%f,%f,%f' % (lng - span, lat + span, lng + span, lat - span)
@@ -346,6 +464,8 @@ def _glob(region, food, lat, lng):
     for c, (rv, sc) in zip(rows, revs):
         if c.get('chain') and len(rv) < 2:             # 체인은 그 가게 한국어 후기 2개 이상일 때만
             continue
+        if sp and sp['subre'] and not sub_ok(c, food, sc['txt']):
+            continue
         c['score'] = sc['blog'] + 2 * sc['cafe'] + 2 * sc['local']
         c['rev'] = rv or ['(한국어 후기 없음 — 지도 정보: %s%s)' % (c['cat'], (' · 영업 ' + c['oh']) if c['oh'] else '')]
         keep.append(c)
@@ -353,11 +473,11 @@ def _glob(region, food, lat, lng):
     return keep[:16]
 
 
-def discover(region, food='', lat=None, lng=None):
+def discover(region, food='', lat=None, lng=None, need=()):
     t0 = time.time()
     if lat is not None and not _in_kr(lat, lng):
         return {'ok': True, 'cands': _glob(region, food, lat, lng)}
-    rows = _kr(region, food, lat, lng)
+    rows = _kr(region, food, lat, lng, need)
     if len(rows) < 3 and lat is None and time.time() - t0 < 6:
         g = _glob(region, food, None, None)
         if len(g) >= 3:
