@@ -497,7 +497,11 @@ def near():
         gov = max(near150, key=near150.get)
     out.sort(key=lambda x: x["d"])
     priv.sort(key=lambda x: x["d"])
-    return jsonify(ok=True, cams=out[:400], priv=priv, sido=sido, sgg=sgg, gov=gov, ctl=tels, police=_police(lat, lng, sido, sgg, out))
+    psgg = sgg
+    m = re.search(r"([가-힣]+[시군구])청?$", (gov or "").replace(" ", " ").strip())
+    if m:
+        psgg = m.group(1)                              # 경계가 옛것이라 틀릴 때가 있어, 경찰관서 찾기는 관리 지자체 이름을 쓴다
+    return jsonify(ok=True, cams=out[:400], priv=priv, sido=sido, sgg=sgg, gov=gov, ctl=tels, police=_police(lat, lng, sido, psgg, out))
 
 
 _PC = {}
