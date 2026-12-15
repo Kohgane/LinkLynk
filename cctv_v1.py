@@ -45,12 +45,14 @@ def _user():
     if len(tok) < 20:
         return None
     with _cn() as cn, cn.cursor() as c:
-        c.execute("select id,status,name,org,rnk,q_today,q_day from cctv_user where tok=%s", (tok,))
+        c.execute("""select id,status,name,org,rnk,q_today,q_day,via,extract(day from now()-verified_at),
+                            extract(day from now()-created_at),invites_left from cctv_user where tok=%s""", (tok,))
         r = c.fetchone()
         if not r:
             return None
         c.execute("update cctv_user set last_seen=now() where id=%s", (r[0],))
-    return {"id": r[0], "status": r[1], "name": r[2], "org": r[3], "rnk": r[4], "q": r[5] or 0, "qd": r[6]}
+    return {"id": r[0], "status": r[1], "name": r[2], "org": r[3], "rnk": r[4], "q": r[5] or 0, "qd": r[6], "via": r[7],
+            "vage": float(r[8]) if r[8] is not None else None, "dage": float(r[9] or 0), "inv": r[10] or 0}
 
 
 def _need_ok():
@@ -369,8 +371,9 @@ def ad_state():
     with _cn() as cn, cn.cursor() as c:
         c.execute("select count(*), count(*) filter (where sgg is null) from cctv_cam")
         n, nos = c.fetchone()
-        c.execute("select id,name,org,rnk,email,phone,status,created_at,approved_at,last_seen,note from cctv_user order by (status='pending') desc, created_at desc limit 300")
-        us = [dict(zip(["id", "name", "org", "rnk", "email", "phone", "status", "created", "approved", "seen", "note"],
+        c.execute("""select u.id,u.name,u.org,u.rnk,u.email,u.phone,u.status,u.created_at,u.approved_at,u.last_seen,u.note,u.via,u.hold_reason,v.name
+                     from cctv_user u left join cctv_user v on v.id=u.inviter order by (u.status in ('held','pending')) desc, u.created_at desc limit 300""")
+        us = [dict(zip(["id", "name", "org", "rnk", "email", "phone", "status", "created", "approved", "seen", "note", "via", "why", "inviter"],
                        [x.isoformat() if hasattr(x, "isoformat") else x for x in r])) for r in c.fetchall()]
         c.execute("select u.name, l.act, l.lat, l.lng, l.at from cctv_log l left join cctv_user u on u.id=l.uid order by l.id desc limit 80")
         lg = [[a, b, cc, d, e.isoformat()] for a, b, cc, d, e in c.fetchall()]
@@ -383,19 +386,58 @@ def ad_user():
         return jsonify(ok=False), 403
     j = request.get_json(force=True, silent=True) or {}
     st = j.get("status")
-    if st not in ("ok", "blocked", "pending"):
+    if st not in ("ok", "blocked", "pending", "held"):
         return jsonify(ok=False, err="status")
+    uid = int(j.get("id") or 0)
     with _cn() as cn, cn.cursor() as c:
         c.execute("update cctv_user set status=%s, note=coalesce(%s,note), approved_at=case when %s='ok' then now() else approved_at end where id=%s",
-                  (st, j.get("note"), st, int(j.get("id") or 0)))
+                  (st, j.get("note"), st, uid))
+        if st == "ok":
+            c.execute("update cctv_user set hold_reason=null where id=%s", (uid,))
+        if st == "blocked":                            # 막힌 사람을 초대한 사람도 함께 멈춰 세우고, 그 사람이 뿌린 안 쓴 초대장은 거둔다
+            c.execute("""update cctv_user set status='held', hold_reason='초대한 사람이 차단됨'
+                         where id=(select inviter from cctv_user where id=%s) and status='ok'""", (uid,))
+            c.execute("delete from cctv_inv where by_user=%s and used_by is null", (uid,))
     return jsonify(ok=True)
 
 
 # ── 신청·내 상태 ────────────────────────────────────────────────────────────
+REVERIFY_DAYS = 180
+
+
+def _hash(code, tok):
+    import hashlib
+    return hashlib.sha256(("%s|%s" % (code, tok)).encode()).hexdigest()
+
+
+def _send_mail(to, subject, html):
+    """구글 Apps Script 중계로 보낸다(주소·비밀값은 cctv_kv 의 relay_url, relay_sig). 성공하면 True."""
+    url, sig = _kv("relay_url"), _kv("relay_sig")
+    if not url or not sig:
+        return False
+    try:
+        body = json.dumps({"k": sig, "to": to, "subject": subject, "html": html}).encode()
+        rq = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
+        return urllib.request.urlopen(rq, timeout=30).read().decode()[:10].strip() == "ok"
+    except Exception:
+        return False
+
+
+def _mail_code(uid, tok, email):
+    code = "%06d" % secrets.randbelow(1000000)
+    with _cn() as cn, cn.cursor() as c:
+        c.execute("update cctv_user set mail_hash=%s, mail_at=now(), mail_tries=0 where id=%s", (_hash(code, tok), uid))
+    html = ("<div style='font-family:sans-serif;font-size:15px;line-height:1.7'>CCTV 레이다 인증번호입니다.<br>"
+            "<b style='font-size:28px;letter-spacing:6px'>%s</b><br>15분 안에 앱에 넣어 주세요.<br>"
+            "<span style='color:#888;font-size:12px'>직접 신청하지 않았다면 이 메일은 무시하세요.</span></div>") % code
+    return _send_mail(email, "[CCTV 레이다] 인증번호 %s" % code, html)
+
+
 @cctv_bp.route("/cctv/api/apply", methods=["POST"])
 def apply():
     j = request.get_json(force=True, silent=True) or {}
     f = {k: (str(j.get(k) or "").strip())[:80] for k in ("name", "org", "rnk", "email", "phone")}
+    inv = re.sub(r"[^A-Z0-9]", "", str(j.get("invite") or "").upper())[:12]
     if not all(f.values()):
         return jsonify(ok=False, err="빈 칸 없이 적어 주세요")
     if f["email"].lower().split("@")[-1] not in OK_MAIL:
@@ -407,11 +449,64 @@ def apply():
         c.execute("select count(*) from cctv_user where created_at > now() - interval '1 hour'")
         if c.fetchone()[0] > 30:
             return jsonify(ok=False, err="신청이 몰렸습니다. 잠시 뒤에 다시")
-        c.execute("insert into cctv_user(tok,name,org,rnk,email,phone) values(%s,%s,%s,%s,%s,%s) returning id",
-                  (tok, f["name"], f["org"], f["rnk"], f["email"].lower(), re.sub(r"[^0-9\-]", "", f["phone"])))
+        by = None
+        if inv:
+            c.execute("select i.by_user from cctv_inv i join cctv_user u on u.id=i.by_user where i.code=%s and i.used_by is null and u.status='ok'", (inv,))
+            r = c.fetchone()
+            if not r:
+                return jsonify(ok=False, err="초대 코드가 맞지 않거나 이미 쓰였습니다")
+            by = r[0]
+        c.execute("""insert into cctv_user(tok,name,org,rnk,email,phone,status,via,inviter,invites_left)
+                     values(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) returning id""",
+                  (tok, f["name"], f["org"], f["rnk"], f["email"].lower(), re.sub(r"[^0-9\-]", "", f["phone"]),
+                   "ok" if by else "verify", "invite" if by else "mail", by, 1 if by else 3))
         uid = c.fetchone()[0]
-    _log(uid, "apply")
-    return jsonify(ok=True, tok=tok)
+        if by:
+            c.execute("update cctv_inv set used_by=%s, used_at=now() where code=%s", (uid, inv))
+            c.execute("update cctv_user set verified_at=now() where id=%s", (uid,))
+    _log(uid, "apply:" + ("inv" if by else "mail"))
+    if by:
+        return jsonify(ok=True, tok=tok, status="ok")
+    sent = _mail_code(uid, tok, f["email"].lower())
+    return jsonify(ok=True, tok=tok, status="verify", sent=sent)
+
+
+@cctv_bp.route("/cctv/api/verify", methods=["POST"])
+def verify():
+    tok = request.headers.get("X-CT") or ""
+    code = re.sub(r"\D", "", str((request.get_json(force=True, silent=True) or {}).get("code") or ""))
+    with _cn() as cn, cn.cursor() as c:
+        c.execute("select id,mail_hash,mail_at,mail_tries,status from cctv_user where tok=%s", (tok,))
+        r = c.fetchone()
+        if not r or r[4] not in ("verify", "reverify"):
+            return jsonify(ok=False, err="인증할 계정이 없습니다")
+        uid, h, at, tries, st = r
+        if (tries or 0) >= 5:
+            return jsonify(ok=False, err="5번 틀렸습니다. 인증번호를 다시 받아 주세요")
+        c.execute("select now() - %s > interval '15 minutes'", (at,))
+        if not h or c.fetchone()[0]:
+            return jsonify(ok=False, err="인증번호가 만료됐습니다. 다시 받아 주세요")
+        if not secrets.compare_digest(h, _hash(code, tok)):
+            c.execute("update cctv_user set mail_tries=coalesce(mail_tries,0)+1 where id=%s", (uid,))
+            return jsonify(ok=False, err="인증번호가 맞지 않습니다")
+        c.execute("update cctv_user set status='ok', verified_at=now(), mail_hash=null where id=%s", (uid,))
+    _log(uid, "verified")
+    return jsonify(ok=True)
+
+
+@cctv_bp.route("/cctv/api/resend", methods=["POST"])
+def resend():
+    tok = request.headers.get("X-CT") or ""
+    with _cn() as cn, cn.cursor() as c:
+        c.execute("select id,email,status,mail_at from cctv_user where tok=%s", (tok,))
+        r = c.fetchone()
+        if not r or r[2] not in ("verify", "reverify"):
+            return jsonify(ok=False, err="인증할 계정이 없습니다")
+        if r[3]:
+            c.execute("select now() - %s < interval '60 seconds'", (r[3],))
+            if c.fetchone()[0]:
+                return jsonify(ok=False, err="1분 뒤에 다시 받을 수 있습니다")
+    return jsonify(ok=_mail_code(r[0], tok, r[1]))
 
 
 @cctv_bp.route("/cctv/api/me")
@@ -419,7 +514,58 @@ def me():
     u = _user()
     if not u:
         return jsonify(ok=False, status="none")
-    return jsonify(ok=True, status=u["status"], name=u["name"], org=u["org"], rnk=u["rnk"])
+    st = u["status"]
+    if st == "ok" and u.get("via") == "mail" and u.get("vage") is not None and u["vage"] > REVERIFY_DAYS:
+        tok = request.headers.get("X-CT") or ""
+        with _cn() as cn, cn.cursor() as c:                       # 6개월마다 경찰 메일로 다시 확인(퇴직·전출 거르기)
+            c.execute("update cctv_user set status='reverify' where id=%s returning email", (u["id"],))
+            em = c.fetchone()[0]
+        _mail_code(u["id"], tok, em)
+        st = "reverify"
+    return jsonify(ok=True, status=st, name=u["name"], org=u["org"], rnk=u["rnk"], invites=u.get("inv", 0))
+
+
+@cctv_bp.route("/cctv/api/invite", methods=["GET", "POST"])
+def invite():
+    u, bad = _need_ok()
+    if bad:
+        return bad
+    with _cn() as cn, cn.cursor() as c:
+        if request.method == "POST":
+            if (u.get("dage") or 0) < 3:
+                return jsonify(ok=False, err="가입 3일 뒤부터 초대할 수 있습니다")
+            c.execute("update cctv_user set invites_left=invites_left-1 where id=%s and invites_left>0 returning invites_left", (u["id"],))
+            if not c.fetchone():
+                return jsonify(ok=False, err="남은 초대장이 없습니다")
+            code = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(8))
+            c.execute("insert into cctv_inv(code,by_user) values(%s,%s)", (code, u["id"]))
+            _log(u["id"], "invite+")
+        c.execute("""select i.code, i.created_at, v.name, v.org from cctv_inv i left join cctv_user v on v.id=i.used_by
+                     where i.by_user=%s order by i.created_at desc""", (u["id"],))
+        rows = [{"code": a, "at": b.strftime("%m-%d"), "used": ("%s %s○○" % (d or "", (nm or "")[:1])) if nm else ""}
+                for a, b, nm, d in c.fetchall()]
+        c.execute("select invites_left from cctv_user where id=%s", (u["id"],))
+        left = c.fetchone()[0]
+    return jsonify(ok=True, left=left, list=rows)
+
+
+def _watch(u, lat, lng):
+    """이상하면 스스로 멈춘다: 한 시간 60회 넘게, 하루 3개 넘는 시도를 넘나들면 'held'."""
+    with _cn() as cn, cn.cursor() as c:
+        c.execute("select count(*) from cctv_log where uid=%s and act like 'near%%' and at > now() - interval '1 hour'", (u["id"],))
+        hr = c.fetchone()[0]
+        c.execute("select lat,lng from cctv_log where uid=%s and act like 'near%%' and at > now() - interval '24 hours' and lat is not null", (u["id"],))
+        sidos = {sgg_of(a, b)[0] for a, b in c.fetchall()}
+        sidos.add(sgg_of(lat, lng)[0])
+        sidos.discard("")
+        why = ""
+        if hr > 60:
+            why = "한 시간 조회 %d회" % hr
+        elif len(sidos) > 3:
+            why = "하루에 %d개 시도 조회(%s)" % (len(sidos), ",".join(sorted(sidos)))
+        if why:
+            c.execute("update cctv_user set status='held', hold_reason=%s where id=%s", (why, u["id"]))
+        return why
 
 
 # ── 조회 ─────────────────────────────────────────────────────────────────────
@@ -441,8 +587,13 @@ def near():
         r = max(50, min(1000, int(request.args.get("r", 300))))
     except Exception:
         return jsonify(ok=False, err="좌표")
-    if _bump(u) > DAY_CAP:
-        return jsonify(ok=False, err="오늘 조회 한도(%d회)를 넘었습니다" % DAY_CAP), 429
+    cap = 50 if (u.get("dage") or 0) < 7 else DAY_CAP           # 첫 1주는 하루 50회
+    if _bump(u) > cap:
+        return jsonify(ok=False, err="오늘 조회 한도(%d회)를 넘었습니다" % cap), 429
+    why = _watch(u, lat, lng)
+    if why:
+        _log(u["id"], "held:" + why[:40], lat, lng)
+        return jsonify(ok=False, err="이상 조회로 잠시 멈췄습니다 — 관리자 확인 뒤 풀립니다"), 403
     _log(u["id"], "near:%d" % r, lat, lng)
     dy = r / 111320.0
     dx = r / (111320.0 * math.cos(math.radians(lat)))
