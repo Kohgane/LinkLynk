@@ -452,11 +452,17 @@ def near():
     with _cn() as cn, cn.cursor() as c:
         c.execute("""select id,lat,lng,org,purpose,cnt,addr,jibun,dir,phone,ym from cctv_cam
                      where gy between %s and %s and gx between %s and %s""", (gy0, gy1, gx0, gx1))
+        grp = {}                                       # 한 자리에 카메라마다 한 줄씩 올린 지자체가 많다 → 한 곳으로 묶고 대수를 더한다
         for i, la, lo, org, pur, cnt, addr, jib, dr, ph, ym in c.fetchall():
             d = _dist(lat, lng, la, lo)
             if d <= r:
-                out.append({"id": i, "lat": la, "lng": lo, "d": round(d), "org": org, "pur": pur, "cnt": cnt, "addr": addr or jib,
-                            "jibun": jib, "dir": dr, "tel": ph, "ym": ym})
+                k = (round(la, 6), round(lo, 6), org, addr or jib, pur, dr)
+                if k in grp:
+                    grp[k]["cnt"] += cnt or 1
+                    continue
+                grp[k] = {"id": i, "lat": la, "lng": lo, "d": round(d), "org": org, "pur": pur, "cnt": cnt or 1, "addr": addr or jib,
+                          "jibun": jib, "dir": dr, "tel": ph, "ym": ym}
+        out = list(grp.values())
         c.execute("""select p.id,p.lat,p.lng,p.place,p.contact,p.cam_no,p.memo,p.created_at,u.org,u.rnk,u.name from cctv_priv p
                      left join cctv_user u on u.id=p.by_user
                      where not p.hidden and p.lat between %s and %s and p.lng between %s and %s""",
