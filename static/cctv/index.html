@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>CCTV 레이다 — 수사 전용</title>
+<meta name="theme-color" content="#0b1220">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b1220;--pn:#111a2e;--pn2:#16223b;--ln:rgba(148,178,230,.16);--tx:#e6edf8;--mu:#8da0bf;--ac:#4c8dff;--ac2:#2f6fe0;--pv:#ff9a3c;--ok:#33c48d;--bad:#ff5b6e;--mono:"IBM Plex Mono",ui-monospace,monospace}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--tx);font:14px/1.5 "IBM Plex Sans KR",system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+button,input,textarea{font:inherit;color:inherit}
+.hid{display:none!important}
+/* 관문 */
+#gate{min-height:100%;display:flex;align-items:center;justify-content:center;padding:24px max(16px,env(safe-area-inset-left)) 24px max(16px,env(safe-area-inset-right))}
+.gcard{width:100%;max-width:430px;background:var(--pn);border:1px solid var(--ln);border-radius:18px;padding:22px 20px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.badge{display:inline-flex;align-items:center;gap:6px;font:500 11px var(--mono);letter-spacing:.12em;color:#9cc0ff;background:rgba(76,141,255,.12);border:1px solid rgba(76,141,255,.35);padding:4px 9px;border-radius:99px}
+h1{font-size:22px;margin:12px 0 4px;letter-spacing:-.01em}
+.sub{color:var(--mu);font-size:13px;margin:0 0 16px}
+label{display:block;font-size:12px;color:var(--mu);margin:10px 0 4px}
+input,textarea{width:100%;background:var(--bg);border:1px solid var(--ln);border-radius:10px;padding:11px 12px;outline:none}
+input:focus,textarea:focus{border-color:var(--ac)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.chk{display:flex;gap:8px;align-items:flex-start;font-size:12.5px;color:#c6d3ea;margin:14px 0 4px;line-height:1.55}
+.chk input{width:auto;margin-top:3px}
+.btn{display:block;width:100%;border:none;border-radius:12px;padding:13px;font-weight:700;background:linear-gradient(180deg,var(--ac),var(--ac2));color:#fff;margin-top:14px;cursor:pointer}
+.btn.ghost{background:transparent;border:1px solid var(--ln);color:#c6d3ea;font-weight:500}
+.err{color:var(--bad);font-size:12.5px;min-height:18px;margin-top:8px}
+.wait{font-size:13.5px;line-height:1.75;color:#c6d3ea}
+.wait b{color:#fff}
+/* 지도 앱 */
+#app{position:fixed;inset:0;display:flex;flex-direction:column}
+#top{position:relative;z-index:500;display:flex;gap:8px;align-items:center;padding:calc(8px + env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) 8px max(10px,env(safe-area-inset-left));background:rgba(11,18,32,.94);border-bottom:1px solid var(--ln)}
+#q{flex:1;min-width:0;padding:10px 12px}
+.ib{flex:none;width:42px;height:42px;border-radius:10px;border:1px solid var(--ln);background:var(--pn);display:flex;align-items:center;justify-content:center;font-size:18px;cursor:pointer}
+#sres{position:absolute;left:10px;right:10px;top:calc(100% + 4px);background:var(--pn);border:1px solid var(--ln);border-radius:12px;overflow:hidden;box-shadow:0 14px 40px rgba(0,0,0,.5)}
+#sres div{padding:10px 12px;border-bottom:1px solid var(--ln);cursor:pointer}
+#sres div small{display:block;color:var(--mu);font-size:11.5px}
+#map{flex:1;min-height:0;background:#0e1626}
+#radii{position:absolute;z-index:450;left:50%;transform:translateX(-50%);top:calc(70px + env(safe-area-inset-top));display:flex;gap:4px;background:rgba(17,26,46,.92);padding:4px;border-radius:99px;border:1px solid var(--ln)}
+#radii button{border:none;background:none;padding:5px 11px;border-radius:99px;font:500 12px var(--mono);color:var(--mu);cursor:pointer}
+#radii button.on{background:var(--ac);color:#fff}
+#hint{position:absolute;z-index:450;left:50%;transform:translateX(-50%);top:calc(112px + env(safe-area-inset-top));font-size:12px;color:#c6d3ea;background:rgba(17,26,46,.9);border:1px solid var(--ln);padding:5px 12px;border-radius:99px;white-space:nowrap}
+#sheet{position:relative;z-index:480;max-height:52vh;overflow:auto;background:var(--pn);border-top:1px solid var(--ln);border-radius:18px 18px 0 0;padding:6px max(14px,env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));box-shadow:0 -14px 40px rgba(0,0,0,.45)}
+#sheet.min{max-height:96px}
+.grab{width:40px;height:4px;border-radius:9px;background:#33435f;margin:4px auto 8px;cursor:pointer}
+.hd{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.hd h2{font-size:16px;margin:0}
+.hd .n{font:500 12px var(--mono);color:var(--mu)}
+.box{background:var(--pn2);border:1px solid var(--ln);border-radius:12px;padding:10px 12px;margin-top:10px}
+.box h3{font-size:11.5px;letter-spacing:.14em;color:var(--mu);margin:0 0 6px;font-weight:500}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px dashed rgba(148,178,230,.1)}
+.kv:first-of-type{border-top:none}
+.kv span{min-width:0}
+.tel{font:500 13px var(--mono);color:#9cc0ff;white-space:nowrap;cursor:pointer;background:none;border:none;padding:0}
+.tel::after{content:" ⧉";color:var(--mu);font-size:11px}
+.acts{display:flex;gap:8px;margin-top:10px}
+.acts .btn{margin:0;padding:11px;font-size:13px}
+.it{display:grid;grid-template-columns:44px 1fr;gap:10px;padding:10px 2px;border-top:1px solid var(--ln);cursor:pointer}
+.it .d{font:500 12px var(--mono);color:#9cc0ff;text-align:right;padding-top:2px}
+.it b{font-size:13.5px}
+.it small{display:block;color:var(--mu);font-size:12px;line-height:1.5}
+.it .tg{display:inline-block;font-size:10.5px;padding:1px 6px;border-radius:6px;background:rgba(76,141,255,.14);color:#9cc0ff;margin-right:4px}
+.it.pv .tg{background:rgba(255,154,60,.16);color:#ffc08a}
+.it.pv .d{color:#ffc08a}
+.it.on{background:rgba(76,141,255,.08)}
+.empty{color:var(--mu);font-size:13px;padding:14px 2px}
+.pin{width:14px;height:14px;border-radius:50%;background:var(--ac);border:2px solid #fff;box-shadow:0 0 0 3px rgba(76,141,255,.35)}
+.pin.pv{background:var(--pv);box-shadow:0 0 0 3px rgba(255,154,60,.35);border-radius:3px;transform:rotate(45deg)}
+.pin.hl{transform:scale(1.6);box-shadow:0 0 0 6px rgba(255,255,255,.35)}
+.xp{width:22px;height:22px;border-radius:50%;background:var(--bad);border:3px solid #fff;box-shadow:0 0 0 6px rgba(255,91,110,.35),0 0 24px rgba(255,91,110,.6)}
+#modal{position:fixed;inset:0;z-index:900;background:rgba(5,9,18,.7);display:flex;align-items:flex-end;justify-content:center}
+#modal .gcard{border-radius:18px 18px 0 0;max-height:90vh;overflow:auto;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+#toast{position:fixed;z-index:950;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#1d2a45;border:1px solid var(--ln);padding:9px 16px;border-radius:99px;font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap}
+#toast.on{opacity:1}
+.leaflet-container{background:#0e1626;font:inherit}
+.leaflet-tile-pane{filter:invert(1) hue-rotate(195deg) brightness(.92) contrast(.9) saturate(.6)}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--pn);color:var(--tx)}
+.foot{font-size:11px;color:#5f7190;margin-top:12px;line-height:1.6}
+</style></head>
+<body>
+
+<!-- 관문: 신청 / 대기 / 차단 -->
+<div id="gate">
+ <div class="gcard">
+  <span class="badge">● 수사 전용 · 승인제</span>
+  <h1>CCTV 레이다</h1>
+  <p class="sub">사건 지점 반경의 공공 CCTV, 관리기관 연락처, 관할 경찰관서, 동료가 찾아 둔 사설 CCTV를 한 화면에.</p>
+  <div id="gApply">
+   <div class="row2"><div><label>이름</label><input id="aName" autocomplete="name"></div><div><label>계급</label><input id="aRnk" placeholder="경위"></div></div>
+   <label>소속 (경찰서 · 부서)</label><input id="aOrg" placeholder="○○경찰서 형사과 강력1팀">
+   <label>경찰 메일</label><input id="aMail" type="email" placeholder="아이디@police.go.kr" autocomplete="email">
+   <label>휴대폰</label><input id="aPh" type="tel" placeholder="010-0000-0000" autocomplete="tel">
+   <label class="chk"><input type="checkbox" id="aAgree"><span>수사·치안 목적으로만 쓰고, 화면 내용을 외부에 넘기지 않습니다. 모든 조회는 계정별로 기록되며 소속 확인 연락이 갈 수 있습니다.</span></label>
+   <button class="btn" id="aGo">승인 신청</button>
+   <div class="err" id="aErr"></div>
+  </div>
+  <div id="gWait" class="hid">
+   <p class="wait"><b>신청이 접수됐습니다.</b><br>소속 경찰서로 신원을 확인한 뒤 승인합니다. 승인되면 이 기기에서 바로 열립니다.<br>같은 기기·같은 브라우저로 다시 들어와 주세요.</p>
+   <button class="btn ghost" id="wRe">승인됐는지 다시 보기</button>
+  </div>
+  <div id="gBlock" class="hid"><p class="wait"><b>이 계정은 사용할 수 없습니다.</b><br>문의가 필요하면 관리자에게 연락해 주세요.</p></div>
+  <p class="foot">공공 CCTV: 행정안전부 전국CCTV표준데이터(지자체 입력). 사설 CCTV: 승인된 수사관이 직접 등록한 비공개 정보.</p>
+ </div>
+</div>
+
+<div id="app" class="hid">
+ <div id="top">
+  <input id="q" placeholder="주소 · 건물 · 상호 검색" enterkeyhint="search" autocomplete="off">
+  <button class="ib" id="bMe" title="내 위치">◎</button>
+  <div id="sres" class="hid"></div>
+ </div>
+ <div id="map"></div>
+ <div id="radii"><button data-r="100">100m</button><button data-r="300" class="on">300m</button><button data-r="500">500m</button><button data-r="1000">1km</button></div>
+ <div id="hint">지도를 길게 누르거나 검색해서 사건 지점을 찍으세요</div>
+ <div id="sheet" class="min">
+  <div class="grab" id="grab"></div>
+  <div id="sBody"><div class="empty">사건 지점을 찍으면 여기 목록이 뜹니다.</div></div>
+ </div>
+</div>
+
+<div id="modal" class="hid"><div class="gcard" id="mBody"></div></div>
+<div id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let TOK='';try{TOK=localStorage.getItem('ct_tok')||''}catch(e){}
+const api=(p,o={})=>fetch(p,Object.assign({},o,{headers:Object.assign({'X-CT':TOK,'Content-Type':'application/json'},o.headers||{})})).then(r=>r.json().catch(()=>({ok:false,err:'서버 응답 오류'})));
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),1800)}
+function copy(t,msg){(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast(msg||'복사했습니다')).catch(()=>{const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');toast(msg||'복사했습니다')}catch(e){}a.remove()})}
+
+/* ── 관문 ── */
+function gate(st){$('gApply').classList.toggle('hid',st!=='none');$('gWait').classList.toggle('hid',st!=='pending');$('gBlock').classList.toggle('hid',st!=='blocked')}
+function check(){if(!TOK){gate('none');return}api('/cctv/api/me').then(j=>{if(j.status==='ok'){$('gate').classList.add('hid');$('app').classList.remove('hid');boot(j)}else gate(j.status==='pending'||j.status==='blocked'?j.status:'none')})}
+$('aGo').onclick=()=>{const b={name:$('aName').value,rnk:$('aRnk').value,org:$('aOrg').value,email:$('aMail').value,phone:$('aPh').value,agree:$('aAgree').checked};
+ $('aErr').textContent='';$('aGo').disabled=true;
+ api('/cctv/api/apply',{method:'POST',body:JSON.stringify(b)}).then(j=>{$('aGo').disabled=false;if(!j.ok){$('aErr').textContent=j.err||'실패';return}TOK=j.tok;try{localStorage.setItem('ct_tok',TOK)}catch(e){}gate('pending')})};
+$('wRe').onclick=check;
+
+/* ── 지도 ── */
+let map,pt=null,R=300,layer,circle,xm,last=null,marks={};
+function boot(me){
+ map=L.map('map',{zoomControl:false,attributionControl:true}).setView([37.5665,126.978],15);
+ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+ layer=L.layerGroup().addTo(map);
+ map.on('contextmenu',e=>setPt(e.latlng.lat,e.latlng.lng));
+ let hold;map.on('mousedown touchstart',e=>{clearTimeout(hold)});
+ map.on('click',e=>{if(!pt)setPt(e.latlng.lat,e.latlng.lng)});
+ $('bMe').onclick=()=>{if(!navigator.geolocation){toast('위치를 못 받습니다');return}navigator.geolocation.getCurrentPosition(p=>setPt(p.coords.latitude,p.coords.longitude),()=>toast('위치 권한을 허용해 주세요'),{enableHighAccuracy:true,timeout:8000})};
+ document.querySelectorAll('#radii button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#radii button').forEach(x=>x.classList.toggle('on',x===b));R=+b.dataset.r;if(pt)setPt(pt[0],pt[1])});
+ $('grab').onclick=()=>$('sheet').classList.toggle('min');
+ let st;$('q').addEventListener('input',()=>{clearTimeout(st);const v=$('q').value.trim();if(v.length<2){$('sres').classList.add('hid');return}st=setTimeout(()=>search(v),350)});
+ $('q').addEventListener('keydown',e=>{if(e.key==='Enter'){const f=$('sres').querySelector('div');if(f)f.click()}});
+ const h=location.hash.match(/^#p=(-?[\d.]+),(-?[\d.]+)(?:,(\d+))?/);if(h){if(h[3]){R=+h[3];document.querySelectorAll('#radii button').forEach(x=>x.classList.toggle('on',+x.dataset.r===R))}setPt(+h[1],+h[2])}
+}
+function search(v){const c=map.getCenter();
+ api('/cctv/api/geo?q='+encodeURIComponent(v)).then(j=>{let it=(j.items||[]);
+  const go=it.length?Promise.resolve(it):fetch('/api/gg/geo?q='+encodeURIComponent(v)+'&near='+c.lat+','+c.lng).then(r=>r.json()).then(k=>k.items||[]).catch(()=>[]);
+  return go}).then(it=>{const box=$('sres');if(!it.length){box.innerHTML='<div><small>찾는 곳이 없습니다 — 지도에서 직접 길게 눌러 찍으세요</small></div>';box.classList.remove('hid');return}
+  box.innerHTML=it.map((o,i)=>'<div data-i="'+i+'">'+esc(o.name)+'<small>'+esc(o.sub||'')+'</small></div>').join('');box.classList.remove('hid');
+  box.querySelectorAll('div[data-i]').forEach(d=>d.onclick=()=>{const o=it[+d.dataset.i];box.classList.add('hid');$('q').blur();setPt(o.lat,o.lng,o.name)})})}
+function setPt(lat,lng,label){pt=[lat,lng];$('hint').classList.add('hid');
+ try{history.replaceState(null,'','#p='+lat.toFixed(6)+','+lng.toFixed(6)+','+R)}catch(e){}
+ layer.clearLayers();marks={};
+ circle=L.circle([lat,lng],{radius:R,color:'#ff5b6e',weight:1.5,fillOpacity:.06,dashArray:'5 5'}).addTo(layer);
+ xm=L.marker([lat,lng],{icon:L.divIcon({className:'',html:'<div class="xp"></div>',iconSize:[22,22],iconAnchor:[11,11]}),draggable:true}).addTo(layer);
+ xm.on('dragend',e=>{const p=e.target.getLatLng();setPt(p.lat,p.lng)});
+ map.fitBounds(circle.getBounds(),{padding:[30,30]});
+ $('sBody').innerHTML='<div class="empty">찾는 중…</div>';$('sheet').classList.remove('min');
+ api('/cctv/api/near?lat='+lat+'&lng='+lng+'&r='+R).then(j=>{if(!j.ok){$('sBody').innerHTML='<div class="empty">'+esc(j.err||'실패')+'</div>';return}last=Object.assign(j,{lat,lng,label});draw(j)})}
+function pin(o,pv){const m=L.marker([o.lat,o.lng],{icon:L.divIcon({className:'',html:'<div class="pin'+(pv?' pv':'')+'"></div>',iconSize:[14,14],iconAnchor:[7,7]})}).addTo(layer);
+ m.on('click',()=>focus((pv?'p':'c')+o.id));marks[(pv?'p':'c')+o.id]=m;return m}
+function focus(k){document.querySelectorAll('.it').forEach(e=>e.classList.toggle('on',e.dataset.k===k));const e=document.querySelector('.it[data-k="'+k+'"]');if(e){$('sheet').classList.remove('min');e.scrollIntoView({block:'nearest',behavior:'smooth'})}
+ Object.entries(marks).forEach(([kk,m])=>{const el=m.getElement&&m.getElement();if(el&&el.firstChild)el.firstChild.classList.toggle('hl',kk===k)})}
+function draw(j){
+ j.cams.forEach(o=>pin(o));j.priv.forEach(o=>pin(o,1));
+ const cams=j.cams.reduce((a,o)=>a+(o.cnt||1),0);
+ let h='<div class="hd"><h2>'+esc(j.label||((j.sido||'')+' '+(j.sgg||'')).trim()||'선택 지점')+'</h2><span class="n">반경 '+R+'m</span></div>';
+ h+='<div class="box"><h3>관할 · 연락</h3>';
+ h+='<div class="kv"><span>관할 시군구</span><b>'+esc(((j.sido||'')+' '+(j.sgg||'')).trim()||'확인 안 됨')+'</b></div>';
+ (j.ctl||[]).forEach(c=>{h+='<div class="kv"><span>'+esc(c.org)+' <small style="color:var(--mu)">방범 CCTV '+c.n+'곳 관리</small></span><button class="tel" data-t="'+esc(c.tel)+'">'+esc(c.tel)+'</button></div>'});
+ (j.police||[]).forEach(p=>{h+='<div class="kv"><span>'+esc(p.name)+(p.d!=null?' <small style="color:var(--mu)">'+(p.d>=1000?(p.d/1000).toFixed(1)+'km':p.d+'m')+'</small>':'')+'</span>'+(p.tel?'<button class="tel" data-t="'+esc(p.tel)+'">'+esc(p.tel)+'</button>':'<small style="color:var(--mu)">번호 없음</small>')+'</div>'});
+ h+='</div>';
+ h+='<div class="acts"><button class="btn" id="bReq">영상 요청 목록 복사</button><button class="btn ghost" id="bAdd">+ 사설 CCTV 등록</button></div>';
+ h+='<div class="box"><h3>공공 CCTV '+j.cams.length+'곳 · 카메라 '+cams+'대 · 사설 '+j.priv.length+'곳</h3>';
+ const all=[].concat(j.priv.map(o=>Object.assign({pv:1},o)),j.cams).sort((a,b)=>a.d-b.d);
+ if(!all.length)h+='<div class="empty">이 반경엔 등록된 CCTV가 없습니다. 반경을 넓혀 보세요.</div>';
+ all.forEach(o=>{if(o.pv)h+='<div class="it pv" data-k="p'+o.id+'"><span class="d">'+o.d+'m</span><span><span class="tg">사설</span><b>'+esc(o.place)+'</b><small>'+(o.cam?'카메라번호 '+esc(o.cam)+' · ':'')+(o.contact?'연락 <button class="tel" data-t="'+esc(o.contact)+'">'+esc(o.contact)+'</button>':'연락처 없음')+'</small><small>'+esc(o.memo||'')+'</small><small>'+esc(o.by)+' · '+esc(o.at)+'</small></span></div>';
+  else h+='<div class="it" data-k="c'+o.id+'"><span class="d">'+o.d+'m</span><span><span class="tg">'+esc(o.pur||'공공')+'</span><b>'+esc(o.addr||'주소 없음')+'</b><small>'+esc(o.org||'')+(o.tel?' · <button class="tel" data-t="'+esc(o.tel)+'">'+esc(o.tel)+'</button>':'')+'</small><small>카메라 '+(o.cnt||'?')+'대'+(o.dir?' · '+esc(o.dir):'')+(o.ym?' · 설치 '+esc(o.ym):'')+'</small></span></div>'});
+ h+='</div><p class="foot">공공 CCTV는 지자체가 행안부에 올린 자료라 실제와 다를 수 있습니다. 사설 CCTV는 동료 수사관이 올린 비공개 정보입니다.</p>';
+ $('sBody').innerHTML=h;
+ $('sBody').querySelectorAll('.tel').forEach(b=>b.onclick=e=>{e.stopPropagation();copy(b.dataset.t,b.dataset.t+' 복사')});
+ $('sBody').querySelectorAll('.it').forEach(e=>e.onclick=()=>{const m=marks[e.dataset.k];if(m){map.panTo(m.getLatLng());focus(e.dataset.k)}});
+ $('bReq').onclick=()=>copy(reqText(j),'영상 요청 목록을 복사했습니다');
+ $('bAdd').onclick=addForm;
+}
+function reqText(j){const L1=[],by={};
+ L1.push('[CCTV 영상 확보 대상] '+(j.label||'')+' '+((j.sido||'')+' '+(j.sgg||'')).trim());
+ L1.push('사건 지점: '+j.lat.toFixed(6)+', '+j.lng.toFixed(6)+' / 반경 '+R+'m');
+ j.cams.forEach(o=>{const k=(o.org||'관리기관 미상')+'|'+(o.tel||'');(by[k]=by[k]||[]).push(o)});
+ Object.entries(by).forEach(([k,arr])=>{const [org,tel]=k.split('|');L1.push('');L1.push('■ '+org+(tel?' ('+tel+')':'')+' — '+arr.length+'곳');arr.forEach(o=>L1.push(' - '+o.d+'m '+(o.addr||'')+' · '+(o.pur||'')+' · '+(o.cnt||'?')+'대'+(o.dir?' · '+o.dir:'')))});
+ if(j.priv.length){L1.push('');L1.push('■ 사설 CCTV');j.priv.forEach(o=>L1.push(' - '+o.d+'m '+o.place+(o.cam?' · 번호 '+o.cam:'')+(o.contact?' · '+o.contact:'')))}
+ return L1.join('\n')}
+function addForm(){if(!pt)return;
+ $('mBody').innerHTML='<h1 style="font-size:18px;margin:0 0 4px">사설 CCTV 등록</h1><p class="sub">지금 찍은 지점(빨간 점)에 올립니다. 빨간 점을 끌어 위치를 맞춘 뒤 등록하세요. 승인된 수사관끼리만 보입니다.</p>'+
+ '<label>설치 장소</label><input id="pPl" placeholder="○○편의점 출입구 위">'+
+ '<label>관리자 연락처</label><input id="pCt" placeholder="점주 010-…">'+
+ '<label>카메라 번호 · 고유번호</label><input id="pCam" placeholder="CH3 / 관리번호">'+
+ '<label>메모</label><textarea id="pMemo" rows="3" placeholder="촬영 방향, 보관 기간, 녹화 상태 등"></textarea>'+
+ '<button class="btn" id="pGo">등록</button><button class="btn ghost" id="pX">닫기</button><div class="err" id="pErr"></div>';
+ $('modal').classList.remove('hid');
+ $('pX').onclick=()=>$('modal').classList.add('hid');
+ $('pGo').onclick=()=>{const p=xm.getLatLng();api('/cctv/api/priv',{method:'POST',body:JSON.stringify({lat:p.lat,lng:p.lng,place:$('pPl').value,contact:$('pCt').value,cam:$('pCam').value,memo:$('pMemo').value})}).then(j=>{if(!j.ok){$('pErr').textContent=j.err||'실패';return}$('modal').classList.add('hid');toast('등록했습니다');setPt(pt[0],pt[1])})}}
+check();
+})();
+</script>
+</body></html>
