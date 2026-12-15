@@ -62,6 +62,28 @@ def _need_ok():
     return u, None
 
 
+_ANON = {}       # 인증 안 한 일반 이용자: IP별 조회 수(분·일)
+
+
+def _viewer():
+    """공공 CCTV 지도는 누구나 본다(이미 공개된 행안부 자료). 인증한 수사관이면 계정을, 아니면 익명 표지를 준다."""
+    u = _user()
+    if u and u["status"] == "ok":
+        return u, None
+    ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "?").split(",")[0].strip()
+    now = time.time(); day = time.strftime("%Y-%m-%d")
+    a = _ANON.get(ip)
+    if not a or a["day"] != day:
+        a = _ANON[ip] = {"day": day, "n": 0, "m": []}
+    a["m"] = [t for t in a["m"] if now - t < 60]
+    if len(a["m"]) >= 20 or a["n"] >= 300:
+        return None, (jsonify(ok=False, err="조회가 너무 많습니다 — 잠시 뒤 다시 해 주세요"), 429)
+    a["m"].append(now); a["n"] += 1
+    if len(_ANON) > 50000:
+        _ANON.clear()
+    return {"id": None, "anon": True, "ip": ip}, None
+
+
 def _log(uid, act, lat=None, lng=None):
     try:
         with _cn() as cn, cn.cursor() as c:
@@ -647,7 +669,7 @@ def _dist(a, b, c, d):
 
 @cctv_bp.route("/cctv/api/near")
 def near():
-    u, bad = _need_ok()
+    u, bad = _viewer()
     if bad:
         return bad
     try:
@@ -655,14 +677,15 @@ def near():
         r = max(50, min(1000, int(request.args.get("r", 300))))
     except Exception:
         return jsonify(ok=False, err="좌표")
-    cap = 50 if (u.get("dage") or 0) < 7 else DAY_CAP           # 첫 1주는 하루 50회
-    if _bump(u) > cap:
-        return jsonify(ok=False, err="오늘 조회 한도(%d회)를 넘었습니다" % cap), 429
-    why = _watch(u, lat, lng)
-    if why:
-        _log(u["id"], "held:" + why[:40], lat, lng)
-        return jsonify(ok=False, err="이상 조회로 잠시 멈췄습니다 — 관리자 확인 뒤 풀립니다"), 403
-    _log(u["id"], "near:%d" % r, lat, lng)
+    if not u.get("anon"):
+        cap = 50 if (u.get("dage") or 0) < 7 else DAY_CAP           # 첫 1주는 하루 50회
+        if _bump(u) > cap:
+            return jsonify(ok=False, err="오늘 조회 한도(%d회)를 넘었습니다" % cap), 429
+        why = _watch(u, lat, lng)
+        if why:
+            _log(u["id"], "held:" + why[:40], lat, lng)
+            return jsonify(ok=False, err="이상 조회로 잠시 멈췄습니다 — 관리자 확인 뒤 풀립니다"), 403
+        _log(u["id"], "near:%d" % r, lat, lng)
     dy = r / 111320.0
     dx = r / (111320.0 * math.cos(math.radians(lat)))
     gy0, gy1 = int(math.floor((lat - dy) * G)), int(math.floor((lat + dy) * G))
@@ -685,7 +708,10 @@ def near():
                 grp[k] = {"id": i, "lat": la, "lng": lo, "d": round(d), "org": org, "pur": pur, "cnt": cnt or 1, "addr": addr or jib,
                           "jibun": jib, "dir": dr, "tel": ph, "ym": ym}
         out = list(grp.values())
-        c.execute("""select p.id,p.lat,p.lng,p.place,p.contact,p.cam_no,p.memo,p.created_at,u.org,u.rnk,u.name from cctv_priv p
+        if u.get("anon"):                              # 사설 CCTV(수사관이 올린 점주 연락처 등)는 인증한 수사관에게만
+            c.execute("select 1 where false")
+        else:
+          c.execute("""select p.id,p.lat,p.lng,p.place,p.contact,p.cam_no,p.memo,p.created_at,u.org,u.rnk,u.name from cctv_priv p
                      left join cctv_user u on u.id=p.by_user
                      where not p.hidden and p.lat between %s and %s and p.lng between %s and %s""",
                   (lat - dy, lat + dy, lng - dx, lng + dx))
@@ -720,7 +746,7 @@ def near():
     m = re.search(r"([가-힣]+[시군구])청?$", (gov or "").replace(" ", " ").strip())
     if m:
         psgg = m.group(1)                              # 경계가 옛것이라 틀릴 때가 있어, 경찰관서 찾기는 관리 지자체 이름을 쓴다
-    return jsonify(ok=True, cams=out[:400], priv=priv, sido=sido, sgg=sgg, gov=gov, ctl=tels, police=_police(lat, lng, sido, psgg, out))
+    return jsonify(ok=True, cams=out[:400], priv=priv, pub=bool(u.get("anon")), sido=sido, sgg=sgg, gov=gov, ctl=tels, police=_police(lat, lng, sido, psgg, out))
 
 
 _PC = {}
@@ -806,7 +832,7 @@ def priv_del(pid):
 
 @cctv_bp.route("/cctv/api/cam/<int:cid>")
 def cam_one(cid):
-    u, bad = _need_ok()
+    u, bad = _viewer()
     if bad:
         return bad
     with _cn() as cn, cn.cursor() as c:
@@ -836,7 +862,7 @@ def admin_page():
 @cctv_bp.route("/cctv/api/geo")
 def geo():
     """주소·건물·상호 → 좌표. 네이버 지역검색 먼저(국내), 없으면 화면이 /api/gg/geo 로 넘어간다."""
-    u, bad = _need_ok()
+    u, bad = _viewer()
     if bad:
         return bad
     q = (request.args.get("q") or "").strip()[:80]
