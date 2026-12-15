@@ -2685,6 +2685,10 @@ def assetlinks():
                      "target": {"namespace": "android_app",
                                 "package_name": os.environ.get("GOTTAGO_ANDROID_PKG", "com.kohgane.gottago"),
                                 "sha256_cert_fingerprints": _gg_fps}})
+    body.append({"relation": ["delegate_permission/common.handle_all_urls"],   # CCTV 레이다: Play 앱 서명 키 + 업로드 키
+                 "target": {"namespace": "android_app", "package_name": "com.kohgane.cctvradar",
+                            "sha256_cert_fingerprints": ["C9:F0:5C:D9:C4:71:06:E3:23:06:D6:A4:D0:AA:45:FD:84:D4:7B:17:75:A1:47:41:DA:00:0E:57:13:63:4F:FB",
+                                                         "C8:86:46:15:1B:29:9B:52:BA:77:58:67:28:0B:0D:94:29:9E:43:72:68:E3:96:85:9F:09:BC:16:3D:85:52:03"]}})
     r = jsonify(body)
     r.headers["Content-Type"] = "application/json"
     return r
