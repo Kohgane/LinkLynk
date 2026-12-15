@@ -181,9 +181,9 @@ function draw(j){
  const cams=j.cams.reduce((a,o)=>a+(o.cnt||1),0);
  let h='<div class="hd"><h2>'+esc(j.label||((j.sido||'')+' '+(j.sgg||'')).trim()||'선택 지점')+'</h2><span class="n">반경 '+R+'m</span></div>';
  h+='<div class="box"><h3>관할 · 연락</h3>';
- h+='<div class="kv"><span>관할 시군구</span><b>'+esc(((j.sido||'')+' '+(j.sgg||'')).trim()||'확인 안 됨')+'</b></div>';
- (j.ctl||[]).forEach(c=>{h+='<div class="kv"><span>'+esc(c.org)+' <small style="color:var(--mu)">방범 CCTV '+c.n+'곳 관리</small></span><button class="tel" data-t="'+esc(c.tel)+'">'+esc(c.tel)+'</button></div>'});
- (j.police||[]).forEach(p=>{h+='<div class="kv"><span>'+esc(p.name)+(p.d!=null?' <small style="color:var(--mu)">'+(p.d>=1000?(p.d/1000).toFixed(1)+'km':p.d+'m')+'</small>':'')+'</span>'+(p.tel?'<button class="tel" data-t="'+esc(p.tel)+'">'+esc(p.tel)+'</button>':'<small style="color:var(--mu)">번호 없음</small>')+'</div>'});
+ h+='<div class="kv"><span>관리 지자체 <small style="color:var(--mu)">인근 CCTV 기준</small></span><b>'+esc(j.gov||(((j.sido||'')+' '+(j.sgg||'')).trim())||'확인 안 됨')+'</b></div>';
+ (j.ctl||[]).forEach(c=>{h+='<div class="kv"><span>'+esc(c.org)+' <small style="color:var(--mu)">이 반경 카메라 '+c.n+'대</small></span>'+(c.tel?'<button class="tel" data-t="'+esc(c.tel)+'">'+esc(c.tel)+'</button>':'<small style="color:var(--mu)">번호 없음</small>')+'</div>'});
+ (j.police||[]).forEach(p=>{h+='<div class="kv"><span>'+esc(p.name)+(p.d!=null?' <small style="color:var(--mu)">'+(p.d>=1000?(p.d/1000).toFixed(1)+'km':p.d+'m')+'</small>':'')+'</span>'+(p.tel?'<button class="tel" data-t="'+esc(p.tel)+'">'+esc(p.tel)+'</button>':'<a class="tel" style="text-decoration:none" target="_blank" rel="noopener" href="https://map.naver.com/p/search/'+encodeURIComponent(p.name)+'">번호 보기</a>')+'</div>'});
  h+='</div>';
  h+='<div class="acts"><button class="btn" id="bReq">영상 요청 목록 복사</button><button class="btn ghost" id="bAdd">+ 사설 CCTV 등록</button></div>';
  h+='<div class="box"><h3>공공 CCTV '+j.cams.length+'곳 · 카메라 '+cams+'대 · 사설 '+j.priv.length+'곳</h3>';
