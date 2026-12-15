@@ -61,7 +61,7 @@ var css=''+
 '#jkTab.open{transform:translateX(100%)}'+
 '#jkSide{position:fixed;right:0;top:50%;z-index:61;width:196px;max-height:82vh;max-height:82dvh;overflow:auto;transform:translate(104%,-50%);transition:transform .35s cubic-bezier(.2,.9,.25,1);'+
  'padding:10px 8px 10px 10px;border-radius:16px 0 0 16px;background:linear-gradient(180deg,rgba(28,22,30,.94),rgba(14,11,16,.96));border:1px solid rgba(216,180,106,.35);border-right:none;'+
- 'box-shadow:-12px 0 40px rgba(0,0,0,.6);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);padding-right:max(8px,env(safe-area-inset-right,0px))}'+
+ 'overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;box-shadow:-12px 0 40px rgba(0,0,0,.6);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);padding-right:max(8px,env(safe-area-inset-right,0px))}'+
 '#jkSide.open{transform:translate(0,-50%)}'+
 '#jkSide h4{display:flex;justify-content:space-between;align-items:center;margin:0 0 6px;font:700 12px/1 "Gowun Batang",serif;letter-spacing:.3em;color:#f3dfa6}'+
 '#jkSide h4 button{background:none;border:none;color:#a89d87;font-size:16px;cursor:pointer;padding:0 4px}'+
@@ -109,6 +109,7 @@ ready(function(){
  tab.onclick=function(){open(true)};side.querySelector('h4 button').onclick=function(){open(false)};
  var last='';
  function mark(name){var k=keyOf(name);
+  if(k===last)return;   /* 판방은 1초마다 화면을 다시 그린다 — 같은 패면 손대지 않아야 족보를 위로 올려 볼 수 있다 */
   document.querySelectorAll('.jkS,.jkR').forEach(function(e){e.classList.toggle('hit',!!k&&e.getAttribute('data-k')===k)});
   if(k&&k!==last&&!side.classList.contains('open'))setTimeout(function(){showPeek(k,name)},700);
   if(!k)peek.classList.remove('on');
