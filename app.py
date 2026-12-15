@@ -1848,6 +1848,11 @@ def _pig_discover(region, food="", lat=None, lng=None):
         with _ur.urlopen(rq, timeout=8) as resp:
             j = json.loads(resp.read())
         bc = (j.get("cands") or []) if j.get("ok") else []
+        try:
+            import pig_local as _pl
+            bc = [c for c in bc if _pl.food_ok(c, food)]          # 예비 경로 후보도 고른 음식 종류만
+        except Exception:
+            pass
         if len(bc) > len(cs):
             return bc
     except Exception:
@@ -2101,11 +2106,11 @@ def _pig_from_cands(picks, cands, n):
     return out
 
 
-def _pig_verify(picks, region=""):
+def _pig_verify(picks, region="", food=""):
     """네이버 지역검색으로 실존·영업(지도 등록) 확인 — 렌더 먼저, 안 되면 브리가네. 둘 다 실패하면 None(확인 없이 보여준다)."""
     try:
         import pig_local
-        v = pig_local.verify(picks, region)
+        v = pig_local.verify(picks, region, food)
         if v is not None:
             return v
     except Exception:
@@ -2261,9 +2266,10 @@ def dwaeji_reco_api():
     )
     user = (f"지역: {region}\n음식 종류: {food or '무엇이든 — 그 동네 최고 시그니처로'}\n"
             f"분위기·상황: {mood or '상관없음'}\n인원·예산: {party or '보통'}\n"
+            + (f"★음식 종류는 '{food}'만 — 다른 종류(예: 고기를 골랐는데 쌀국수·카페·분식)는 한 곳도 넣지 마라.\n" if food and '아무' not in food else "") +
             "위 조건으로 로컬 찐맛집 12곳 — 반드시 '{region}' 안에 있는 가게만(다른 시·도의 같은 이름 지점 금지, 체험단·협찬 위주 집 금지)(지금도 영업 중인 실제 상호만, 지점명 정확히). 각 칸은 한 문장으로 짧게, 반드시 JSON 하나만.")
     key = os.environ.get("BOIM_LLM_KEY", "").strip() or "__free__"
-    # ★ 먼저 우리가 지도에서 실존 가게를 긁는다(지역 고정·광고집 제외·체인 지점 제외) → AI는 이 목록에서만 고른다
+    # ★ 먼저 우리가 지도에서 실존 가게를 긁는다(지역 고정·고른 음식 업종만·광고 글 제외·체인은 그 지점 후기 있을 때만) → AI는 이 목록에서만 고른다
     cands = _pig_discover(region, food, _lat, _lng)
     if taste:
         _tw = [w for w in _re_mod.split(r"[^가-힣A-Za-z]+", taste.split("|")[0]) if len(w) >= 2][:12]
@@ -2275,9 +2281,10 @@ def dwaeji_reco_api():
                                                           " / ".join(c.get("rev") or []) or "(없음)") for c in cands)
         user = (f"지역: {region}\n음식 종류: {food or '무엇이든 — 그 동네 최고 시그니처로'}\n"
                 f"분위기·상황: {mood or '상관없음'}\n인원·예산: {party or '보통'}\n"
-                "아래는 우리가 네이버 지도로 실존·영업을 확인하고, 체험단·협찬 광고로 뜬 집과 체인 지점을 걸러낸 후보다. "
+                "아래는 우리가 네이버·카카오 지도로 실존·영업을 확인하고, 고른 음식 종류의 업종만 남기고, 체험단·협찬 광고 글을 걸러낸 후보다. 체인 지점은 그 지점 후기가 있는 곳만 남겼다. "
                 "반드시 이 목록에서만 골라라(name은 목록 상호 그대로):\n" + _lst +
-                "\n이 중 조건에 맞는 로컬 찐맛집 9곳(노포·현지인 단골집 우선). "
+                "\n이 중 조건에 맞는 로컬 찐맛집 9곳(노포·현지인 단골집 우선, 후보 순서가 앞일수록 동네 후기가 많은 집). " +
+                (f"★음식 종류 '{food}'에 안 맞는 집은 절대 고르지 마라. " if food and '아무' not in food else "") +
                 "★dish·why·cons·tip은 반드시 그 가게 '후기발췌'에 나온 사실(메뉴명·가격·영업시간·웨이팅·맛 표현)로만 써라. "
                 "발췌에 없는 메뉴·조리법·숙성 시간·숫자를 지어내면 안 된다 — 모르면 짧게 '대표 메뉴는 현장 확인'처럼 써라. "
                 "diary도 발췌의 표현을 살려 한 줄. 각 칸은 한 문장으로 짧게, 반드시 JSON 하나만.")
@@ -2328,7 +2335,7 @@ def dwaeji_reco_api():
         return jsonify({"ok": False, "error": "레이다가 지금 붐벼요 — 잠시 뒤 다시", "tried": _tried})
     else:
         # ★ 우리가 먼저 영업 확인: 네이버 지도(지역검색)에 지금 올라와 있는 가게만 남긴다
-        vf = _pig_verify(picks, region)
+        vf = _pig_verify(picks, region, food)
     if vf is not None:
         kept = []
         for _i, p in enumerate(picks):
