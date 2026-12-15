@@ -32,6 +32,8 @@ from borderrx_v1 import rx_bp
 app.register_blueprint(rx_bp)
 from gottago_v1 import gg_bp
 app.register_blueprint(gg_bp)
+from cctv_v1 import cctv_bp
+app.register_blueprint(cctv_bp)
 from eats_v1 import ea_bp
 app.register_blueprint(ea_bp)
 from next_v1 import nx_bp
