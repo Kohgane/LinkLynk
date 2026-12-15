@@ -1,0 +1,535 @@
+# -*- coding: utf-8 -*-
+"""CCTV 레이다 — 경찰·형사 전용 (승인된 사람만)
+   - 공공 CCTV: 행안부 전국CCTV표준데이터 → cctv_cam (격자 0.005° 색인)
+   - 사설 CCTV: 승인된 형사들이 현장에서 찾아 올리는 비공개 층 → cctv_priv
+   - 가입: 신청(경찰 메일·소속·계급) → 관리자 승인. 승인 전엔 데이터 0.
+   - 조회는 전부 cctv_log 에 남는다(오남용 막기).
+"""
+import csv, io, json, math, os, re, secrets, threading, time, zipfile
+import urllib.request, urllib.parse
+from flask import Blueprint, request, jsonify, Response
+
+cctv_bp = Blueprint("cctv", __name__)
+HERE = os.path.dirname(os.path.abspath(__file__))
+G = 200.0                       # 격자: 1/200도 ≈ 위도 555m
+DAY_CAP = 400                   # 한 사람 하루 조회 상한
+OK_MAIL = ("police.go.kr",)     # 경찰 메일만 신청 가능
+_ST = {"load": "", "at": 0}
+
+
+def _cn():
+    import psycopg2
+    return psycopg2.connect(os.environ["DATABASE_URL"])
+
+
+def _kv(k):
+    with _cn() as cn, cn.cursor() as c:
+        c.execute("select v from cctv_kv where k=%s", (k,))
+        r = c.fetchone()
+        return r[0] if r else None
+
+
+def _kv_set(k, v):
+    with _cn() as cn, cn.cursor() as c:
+        c.execute("insert into cctv_kv(k,v) values(%s,%s) on conflict(k) do update set v=excluded.v", (k, v))
+
+
+def _admin_ok():
+    k = request.headers.get("X-CT-Admin") or request.args.get("k") or ""
+    a = _kv("admin") or ""
+    return bool(a) and secrets.compare_digest(k, a)
+
+
+def _user():
+    tok = request.headers.get("X-CT") or ""
+    if len(tok) < 20:
+        return None
+    with _cn() as cn, cn.cursor() as c:
+        c.execute("select id,status,name,org,rnk,q_today,q_day from cctv_user where tok=%s", (tok,))
+        r = c.fetchone()
+        if not r:
+            return None
+        c.execute("update cctv_user set last_seen=now() where id=%s", (r[0],))
+    return {"id": r[0], "status": r[1], "name": r[2], "org": r[3], "rnk": r[4], "q": r[5] or 0, "qd": r[6]}
+
+
+def _need_ok():
+    u = _user()
+    if not u or u["status"] != "ok":
+        return None, (jsonify(ok=False, err="승인된 계정만 볼 수 있습니다"), 403)
+    return u, None
+
+
+def _log(uid, act, lat=None, lng=None):
+    try:
+        with _cn() as cn, cn.cursor() as c:
+            c.execute("insert into cctv_log(uid,act,lat,lng) values(%s,%s,%s,%s)", (uid, act[:60], lat, lng))
+    except Exception:
+        pass
+
+
+def _bump(u):
+    with _cn() as cn, cn.cursor() as c:
+        c.execute("""update cctv_user set q_today=case when q_day=current_date then q_today+1 else 1 end, q_day=current_date
+                     where id=%s returning q_today""", (u["id"],))
+        return c.fetchone()[0]
+
+
+# ── 시군구 (kr_sigungu_geo.json, 2013 코드) ─────────────────────────────────
+SIDO = {"11": "서울", "21": "부산", "22": "대구", "23": "인천", "24": "광주", "25": "대전", "26": "울산", "29": "세종",
+        "31": "경기", "32": "강원", "33": "충북", "34": "충남", "35": "전북", "36": "전남", "37": "경북", "38": "경남", "39": "제주"}
+_SG = []
+
+
+def _sg_load():
+    if _SG:
+        return _SG
+    d = json.load(open(os.path.join(HERE, "kr_sigungu_geo.json"), encoding="utf-8"))
+    for f in d["features"]:
+        g = f["geometry"]
+        polys = g["coordinates"] if g["type"] == "MultiPolygon" else [g["coordinates"]]
+        rings = [p[0] for p in polys]
+        xs = [x for r in rings for x, y in r]
+        ys = [y for r in rings for x, y in r]
+        p = f["properties"]
+        _SG.append((min(xs), min(ys), max(xs), max(ys), rings, SIDO.get(p["code"][:2], ""), p["name"]))
+    return _SG
+
+
+def _inring(x, y, r):
+    inside = False
+    j = len(r) - 1
+    for i in range(len(r)):
+        xi, yi = r[i]
+        xj, yj = r[j]
+        if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / ((yj - yi) or 1e-12) + xi:
+            inside = not inside
+        j = i
+    return inside
+
+
+def sgg_of(lat, lng):
+    for x0, y0, x1, y1, rings, sido, name in _sg_load():
+        if x0 <= lng <= x1 and y0 <= lat <= y1 and any(_inring(lng, lat, r) for r in rings):
+            return sido, name
+    return "", ""
+
+
+# ── 공공 CCTV 적재 ───────────────────────────────────────────────────────────
+COLS = {"org": ["관리기관명"], "road": ["소재지도로명주소"], "jibun": ["소재지지번주소"], "purpose": ["설치목적구분"],
+        "cnt": ["카메라대수"], "dir": ["촬영방면정보"], "ym": ["설치연월", "설치년월"], "phone": ["관리기관전화번호"],
+        "lat": ["WGS84위도", "위도"], "lng": ["WGS84경도", "경도"]}
+
+
+def _decode(b):
+    for enc in ("utf-8-sig", "cp949", "euc-kr"):
+        try:
+            return b.decode(enc)
+        except Exception:
+            continue
+    return b.decode("utf-8", "replace")
+
+
+def _rows_from_csv(text):
+    rd = csv.reader(io.StringIO(text))
+    head = [h.strip().replace(" ", "") for h in next(rd)]
+    ix = {}
+    for k, names in COLS.items():
+        for n in names:
+            if n in head:
+                ix[k] = head.index(n)
+                break
+    if "lat" not in ix or "lng" not in ix:
+        raise ValueError("머리줄에 위경도 칸이 없음: %s" % head[:20])
+    for r in rd:
+        g = lambda k: (r[ix[k]].strip() if k in ix and ix[k] < len(r) else "")
+        yield [g("org"), g("road"), g("jibun"), g("purpose"), g("cnt"), g("dir"), g("ym"), g("phone"), g("lat"), g("lng")]
+
+
+def _norm(row):
+    org, road, jibun, purpose, cnt, dr, ym, phone, la, lo = (list(row) + [""] * 10)[:10]
+    try:
+        la, lo = float(la), float(lo)
+    except Exception:
+        return None
+    if not (33 < la < 39 and 124 < lo < 132):
+        return None
+    try:
+        cnt = int(float(cnt or 0))
+    except Exception:
+        cnt = 0
+    return (int(math.floor(la * G)), int(math.floor(lo * G)), la, lo, org[:80], purpose[:40], cnt, road[:200], jibun[:200],
+            dr[:120], re.sub(r"[^0-9\-]", "", phone)[:20], ym[:10])
+
+
+def _insert(rows, reset=False):
+    from psycopg2.extras import execute_values
+    n = 0
+    with _cn() as cn, cn.cursor() as c:
+        if reset:
+            c.execute("truncate cctv_cam restart identity")
+        buf = []
+        for r in rows:
+            t = _norm(r)
+            if not t:
+                continue
+            buf.append(t)
+            if len(buf) >= 2000:
+                execute_values(c, "insert into cctv_cam(gy,gx,lat,lng,org,purpose,cnt,addr,jibun,dir,phone,ym) values %s", buf)
+                n += len(buf)
+                buf = []
+        if buf:
+            execute_values(c, "insert into cctv_cam(gy,gx,lat,lng,org,purpose,cnt,addr,jibun,dir,phone,ym) values %s", buf)
+            n += len(buf)
+    return n
+
+
+def _fill_sgg():
+    """시군구가 빈 줄에 시군구를 채운다(관리기관 전화 묶음·관할 표시용)."""
+    with _cn() as cn, cn.cursor() as c:
+        c.execute("select id,lat,lng from cctv_cam where sgg is null")
+        rows = c.fetchall()
+        up = []
+        for i, la, lo in rows:
+            s, n = sgg_of(la, lo)
+            up.append((("%s %s" % (s, n)).strip() or "?", i))
+            if len(up) >= 5000:
+                c.executemany("update cctv_cam set sgg=%s where id=%s", up)
+                cn.commit()
+                up = []
+        if up:
+            c.executemany("update cctv_cam set sgg=%s where id=%s", up)
+
+
+SRC = ["https://file.localdata.go.kr/file/cctv_info/info"]
+
+
+def _fetch(u):
+    rq = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36",
+                                            "Referer": "https://www.data.go.kr/data/15075538/fileData.do", "Accept": "*/*"})
+    return urllib.request.urlopen(rq, timeout=120).read()
+
+
+def _load_bg():
+    log = []
+    try:
+        texts = []
+        for u in SRC:
+            try:
+                b = _fetch(u)
+                log.append("%s %dB" % (u, len(b)))
+                if b[:2] == b"PK":
+                    z = zipfile.ZipFile(io.BytesIO(b))
+                    for nm in z.namelist():
+                        if nm.lower().endswith(".csv"):
+                            texts.append(_decode(z.read(nm)))
+                elif b"<html" not in b[:500].lower():
+                    texts.append(_decode(b))
+                if texts:
+                    break
+            except Exception as e:
+                log.append("%s ✗ %s" % (u, str(e)[:120]))
+        key = os.environ.get("DATA_GO_KEY", "")
+        if not texts and key:                          # 공공데이터포털 오픈API(활용신청 키)
+            rows, page = [], 1
+            while True:
+                q = urllib.parse.urlencode({"serviceKey": key, "type": "json", "numOfRows": 1000, "pageNo": page})
+                j = json.loads(_fetch("https://api.data.go.kr/openapi/tn_pubr_public_cctv_api?" + q))
+                items = (((j.get("response") or {}).get("body") or {}).get("items")) or []
+                if not items:
+                    break
+                for it in items:
+                    rows.append([it.get("mngInstNm", ""), it.get("lctnRoadNmAddr", ""), it.get("lctnLotnoAddr", ""), it.get("instlPrpsSeNm", ""),
+                                 it.get("cameraCnt", ""), it.get("shtDrcInfo", ""), it.get("instlYm", ""), it.get("mngInstTelno", ""),
+                                 it.get("lat", ""), it.get("lot", "")])
+                page += 1
+            log.append("openapi %d행" % len(rows))
+            if rows:
+                n = _insert(rows, reset=True)
+                _fill_sgg()
+                _ST["load"] = "OK %d행 (오픈API) · %s" % (n, " / ".join(log))
+                return
+        if not texts:
+            _ST["load"] = "실패 · " + " / ".join(log)
+            return
+        n = 0
+        for i, t in enumerate(texts):
+            n += _insert(_rows_from_csv(t), reset=(i == 0))
+        _fill_sgg()
+        _ST["load"] = "OK %d행 · %s" % (n, " / ".join(log))
+    except Exception as e:
+        _ST["load"] = "오류 %s · %s" % (str(e)[:200], " / ".join(log))
+    finally:
+        _ST["at"] = time.time()
+        try:
+            _kv_set("load", _ST["load"])
+        except Exception:
+            pass
+
+
+@cctv_bp.route("/cctv/api/admin/load", methods=["POST", "GET"])
+def ad_load():
+    if not _admin_ok():
+        return jsonify(ok=False), 403
+    _ST["load"] = "진행 중"
+    threading.Thread(target=_load_bg, daemon=True).start()
+    return jsonify(ok=True)
+
+
+@cctv_bp.route("/cctv/api/admin/rows", methods=["POST", "OPTIONS"])
+def ad_rows():
+    """브라우저로 받은 CSV 를 조각내 올리는 길: {reset:bool, csv:"..."} 또는 {rows:[[...]]}, 마지막 조각에 done:true"""
+    if request.method == "OPTIONS":
+        return _cors(Response(""))
+    if not _admin_ok():
+        return _cors(jsonify(ok=False)), 403
+    j = request.get_json(force=True, silent=True) or {}
+    if j.get("csv"):
+        rows = list(_rows_from_csv(j["csv"]))
+    else:
+        rows = j.get("rows") or []
+    n = _insert(rows, reset=bool(j.get("reset")))
+    if j.get("done"):
+        threading.Thread(target=_fill_sgg, daemon=True).start()
+    return _cors(jsonify(ok=True, n=n))
+
+
+def _cors(r):
+    r.headers["Access-Control-Allow-Origin"] = "*"
+    r.headers["Access-Control-Allow-Headers"] = "Content-Type, X-CT-Admin"
+    r.headers["Access-Control-Allow-Methods"] = "POST, OPTIONS"
+    return r
+
+
+@cctv_bp.route("/cctv/api/admin/state")
+def ad_state():
+    if not _admin_ok():
+        return jsonify(ok=False), 403
+    with _cn() as cn, cn.cursor() as c:
+        c.execute("select count(*), count(*) filter (where sgg is null) from cctv_cam")
+        n, nos = c.fetchone()
+        c.execute("select id,name,org,rnk,email,phone,status,created_at,approved_at,last_seen,note from cctv_user order by (status='pending') desc, created_at desc limit 300")
+        us = [dict(zip(["id", "name", "org", "rnk", "email", "phone", "status", "created", "approved", "seen", "note"],
+                       [x.isoformat() if hasattr(x, "isoformat") else x for x in r])) for r in c.fetchall()]
+        c.execute("select u.name, l.act, l.lat, l.lng, l.at from cctv_log l left join cctv_user u on u.id=l.uid order by l.id desc limit 80")
+        lg = [[a, b, cc, d, e.isoformat()] for a, b, cc, d, e in c.fetchall()]
+    return jsonify(ok=True, cams=n, nosgg=nos, load=_ST["load"] or (_kv("load") or ""), users=us, log=lg)
+
+
+@cctv_bp.route("/cctv/api/admin/user", methods=["POST"])
+def ad_user():
+    if not _admin_ok():
+        return jsonify(ok=False), 403
+    j = request.get_json(force=True, silent=True) or {}
+    st = j.get("status")
+    if st not in ("ok", "blocked", "pending"):
+        return jsonify(ok=False, err="status")
+    with _cn() as cn, cn.cursor() as c:
+        c.execute("update cctv_user set status=%s, note=coalesce(%s,note), approved_at=case when %s='ok' then now() else approved_at end where id=%s",
+                  (st, j.get("note"), st, int(j.get("id") or 0)))
+    return jsonify(ok=True)
+
+
+# ── 신청·내 상태 ────────────────────────────────────────────────────────────
+@cctv_bp.route("/cctv/api/apply", methods=["POST"])
+def apply():
+    j = request.get_json(force=True, silent=True) or {}
+    f = {k: (str(j.get(k) or "").strip())[:80] for k in ("name", "org", "rnk", "email", "phone")}
+    if not all(f.values()):
+        return jsonify(ok=False, err="빈 칸 없이 적어 주세요")
+    if f["email"].lower().split("@")[-1] not in OK_MAIL:
+        return jsonify(ok=False, err="경찰 메일(@police.go.kr)로만 신청할 수 있습니다")
+    if not j.get("agree"):
+        return jsonify(ok=False, err="이용 수칙에 동의해 주세요")
+    tok = secrets.token_urlsafe(32)
+    with _cn() as cn, cn.cursor() as c:
+        c.execute("select count(*) from cctv_user where created_at > now() - interval '1 hour'")
+        if c.fetchone()[0] > 30:
+            return jsonify(ok=False, err="신청이 몰렸습니다. 잠시 뒤에 다시")
+        c.execute("insert into cctv_user(tok,name,org,rnk,email,phone) values(%s,%s,%s,%s,%s,%s) returning id",
+                  (tok, f["name"], f["org"], f["rnk"], f["email"].lower(), re.sub(r"[^0-9\-]", "", f["phone"])))
+        uid = c.fetchone()[0]
+    _log(uid, "apply")
+    return jsonify(ok=True, tok=tok)
+
+
+@cctv_bp.route("/cctv/api/me")
+def me():
+    u = _user()
+    if not u:
+        return jsonify(ok=False, status="none")
+    return jsonify(ok=True, status=u["status"], name=u["name"], org=u["org"], rnk=u["rnk"])
+
+
+# ── 조회 ─────────────────────────────────────────────────────────────────────
+def _dist(a, b, c, d):
+    R = 6371000.0
+    p1, p2 = math.radians(a), math.radians(c)
+    dp, dl = p2 - p1, math.radians(d - b)
+    h = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * R * math.asin(math.sqrt(h))
+
+
+@cctv_bp.route("/cctv/api/near")
+def near():
+    u, bad = _need_ok()
+    if bad:
+        return bad
+    try:
+        lat, lng = float(request.args["lat"]), float(request.args["lng"])
+        r = max(50, min(1000, int(request.args.get("r", 300))))
+    except Exception:
+        return jsonify(ok=False, err="좌표")
+    if _bump(u) > DAY_CAP:
+        return jsonify(ok=False, err="오늘 조회 한도(%d회)를 넘었습니다" % DAY_CAP), 429
+    _log(u["id"], "near:%d" % r, lat, lng)
+    dy = r / 111320.0
+    dx = r / (111320.0 * math.cos(math.radians(lat)))
+    gy0, gy1 = int(math.floor((lat - dy) * G)), int(math.floor((lat + dy) * G))
+    gx0, gx1 = int(math.floor((lng - dx) * G)), int(math.floor((lng + dx) * G))
+    out, priv = [], []
+    with _cn() as cn, cn.cursor() as c:
+        c.execute("""select id,lat,lng,org,purpose,cnt,addr,jibun,dir,phone,ym from cctv_cam
+                     where gy between %s and %s and gx between %s and %s""", (gy0, gy1, gx0, gx1))
+        for i, la, lo, org, pur, cnt, addr, jib, dr, ph, ym in c.fetchall():
+            d = _dist(lat, lng, la, lo)
+            if d <= r:
+                out.append({"id": i, "lat": la, "lng": lo, "d": round(d), "org": org, "pur": pur, "cnt": cnt, "addr": addr or jib,
+                            "jibun": jib, "dir": dr, "tel": ph, "ym": ym})
+        c.execute("""select p.id,p.lat,p.lng,p.place,p.contact,p.cam_no,p.memo,p.created_at,u.org,u.rnk,u.name from cctv_priv p
+                     left join cctv_user u on u.id=p.by_user
+                     where not p.hidden and p.lat between %s and %s and p.lng between %s and %s""",
+                  (lat - dy, lat + dy, lng - dx, lng + dx))
+        for i, la, lo, pl, ct, cam, memo, at, uorg, urnk, unm in c.fetchall():
+            d = _dist(lat, lng, la, lo)
+            if d <= r:
+                priv.append({"id": i, "lat": la, "lng": lo, "d": round(d), "place": pl, "contact": ct, "cam": cam, "memo": memo,
+                             "at": at.strftime("%Y-%m-%d"), "by": " ".join(x for x in (uorg, urnk, (unm or "")[:1] + "○○") if x)})
+        sido, sgg = sgg_of(lat, lng)
+        tels = []
+        if sgg:
+            c.execute("""select org, phone, count(*) n from cctv_cam where sgg=%s and phone<>'' and purpose like '%%방범%%'
+                         group by org, phone order by n desc limit 3""", ("%s %s" % (sido, sgg),))
+            tels = [{"org": a, "tel": b, "n": n} for a, b, n in c.fetchall()]
+    out.sort(key=lambda x: x["d"])
+    priv.sort(key=lambda x: x["d"])
+    return jsonify(ok=True, cams=out[:400], priv=priv, sido=sido, sgg=sgg, ctl=tels, police=_police(lat, lng, sido, sgg, out))
+
+
+_PC = {}
+
+
+def _police(lat, lng, sido, sgg, cams):
+    """가까운 경찰서·지구대·파출소 — 네이버 지역검색. 동 이름은 근처 CCTV 지번주소에서 뽑는다."""
+    dong = ""
+    for c in cams[:20]:
+        m = re.search(r"\s([가-힣0-9]+(동|읍|면|가))(\s|$)", c.get("jibun") or "")
+        if m:
+            dong = m.group(1)
+            break
+    key = (sgg, dong)
+    if key in _PC and time.time() - _PC[key][0] < 86400:
+        res = _PC[key][1]
+    else:
+        res = []
+        try:
+            import pig_local
+            seen = set()
+            for q in [x for x in ("%s %s 지구대" % (sgg, dong), "%s %s 파출소" % (sgg, dong), "%s %s 경찰서" % (sido, sgg)) if x.strip()]:
+                for it in pig_local._naver("local", q.strip(), 5):
+                    t = pig_local._strip(it.get("title"))
+                    cat = it.get("category") or ""
+                    if not t or t in seen or not re.search(r"경찰서|지구대|파출소|치안센터", t + cat):
+                        continue
+                    seen.add(t)
+                    res.append({"name": t, "tel": it.get("telephone", ""), "road": it.get("roadAddress", ""),
+                                "lat": int(it.get("mapy", 0)) / 1e7, "lng": int(it.get("mapx", 0)) / 1e7})
+        except Exception:
+            pass
+        _PC[key] = (time.time(), res)
+    for p in res:
+        p["d"] = round(_dist(lat, lng, p["lat"], p["lng"])) if p.get("lat") else None
+    return sorted(res, key=lambda p: p["d"] if p["d"] is not None else 9e9)[:6]
+
+
+@cctv_bp.route("/cctv/api/priv", methods=["POST"])
+def priv_add():
+    u, bad = _need_ok()
+    if bad:
+        return bad
+    j = request.get_json(force=True, silent=True) or {}
+    try:
+        lat, lng = float(j["lat"]), float(j["lng"])
+    except Exception:
+        return jsonify(ok=False, err="좌표")
+    f = {k: (str(j.get(k) or "").strip())[:200] for k in ("place", "contact", "cam", "memo")}
+    if not f["place"]:
+        return jsonify(ok=False, err="설치 장소를 적어 주세요")
+    with _cn() as cn, cn.cursor() as c:
+        c.execute("insert into cctv_priv(lat,lng,place,contact,cam_no,memo,by_user) values(%s,%s,%s,%s,%s,%s,%s) returning id",
+                  (lat, lng, f["place"], f["contact"], f["cam"], f["memo"], u["id"]))
+        pid = c.fetchone()[0]
+    _log(u["id"], "priv+%d" % pid, lat, lng)
+    return jsonify(ok=True, id=pid)
+
+
+@cctv_bp.route("/cctv/api/priv/<int:pid>", methods=["DELETE"])
+def priv_del(pid):
+    u, bad = _need_ok()
+    if bad:
+        return bad
+    with _cn() as cn, cn.cursor() as c:
+        c.execute("update cctv_priv set hidden=true where id=%s and by_user=%s", (pid, u["id"]))
+        n = c.rowcount
+    _log(u["id"], "priv-%d" % pid)
+    return jsonify(ok=bool(n))
+
+
+@cctv_bp.route("/cctv/api/cam/<int:cid>")
+def cam_one(cid):
+    u, bad = _need_ok()
+    if bad:
+        return bad
+    with _cn() as cn, cn.cursor() as c:
+        c.execute("select lat,lng from cctv_cam where id=%s", (cid,))
+        r = c.fetchone()
+    return jsonify(ok=bool(r), lat=r[0] if r else None, lng=r[1] if r else None)
+
+
+# ── 화면 ─────────────────────────────────────────────────────────────────────
+@cctv_bp.route("/cctv")
+@cctv_bp.route("/cctv/")
+def page():
+    rs = Response(open(os.path.join(HERE, "static", "cctv", "index.html"), encoding="utf-8").read(), mimetype="text/html")
+    rs.headers["X-Robots-Tag"] = "noindex, nofollow"
+    rs.headers["Cache-Control"] = "no-cache"
+    return rs
+
+
+@cctv_bp.route("/cctv/admin")
+def admin_page():
+    rs = Response(open(os.path.join(HERE, "static", "cctv", "admin.html"), encoding="utf-8").read(), mimetype="text/html")
+    rs.headers["X-Robots-Tag"] = "noindex, nofollow"
+    rs.headers["Cache-Control"] = "no-store"
+    return rs
+
+
+@cctv_bp.route("/cctv/api/geo")
+def geo():
+    """주소·건물·상호 → 좌표. 네이버 지역검색 먼저(국내), 없으면 화면이 /api/gg/geo 로 넘어간다."""
+    u, bad = _need_ok()
+    if bad:
+        return bad
+    q = (request.args.get("q") or "").strip()[:80]
+    items = []
+    if q:
+        try:
+            import pig_local
+            for it in pig_local._naver("local", q, 5):
+                x, y = int(it.get("mapx") or 0), int(it.get("mapy") or 0)
+                if x and y:
+                    items.append({"lat": y / 1e7, "lng": x / 1e7, "name": pig_local._strip(it.get("title")),
+                                  "sub": (it.get("roadAddress") or it.get("address") or "")[:70]})
+        except Exception:
+            pass
+    return jsonify(ok=True, items=items)
