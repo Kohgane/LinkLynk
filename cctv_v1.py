@@ -225,6 +225,31 @@ def _load_bg():
                             texts.append(_decode(z.read(nm)))
                 elif b"<html" not in b[:500].lower():
                     texts.append(_decode(b))
+                else:                                  # 목록 페이지면 안의 내려받기 고리를 따라간다
+                    h = _decode(b)
+                    links = re.findall(r"""(?:href|src|data-url)\s*=\s*["']([^"']+)["']""", h)
+                    links += re.findall(r"""['"](/[^'"\s]*(?:down|Down|\.csv|\.zip)[^'"\s]*)['"]""", h)
+                    cand = [l for l in links if re.search(r"down|\.csv|\.zip", l, re.I)]
+                    try:
+                        _kv_set("probe", (re.sub(r"<[^>]+>", " ", h)[:2500] + "\n#LINKS " + " | ".join(cand[:40]))[:6000])
+                    except Exception:
+                        pass
+                    for l in cand[:6]:
+                        try:
+                            uu = urllib.parse.urljoin(u, l)
+                            bb = _fetch(uu)
+                            log.append("%s %dB" % (uu[:90], len(bb)))
+                            if bb[:2] == b"PK":
+                                z = zipfile.ZipFile(io.BytesIO(bb))
+                                for nm in z.namelist():
+                                    if nm.lower().endswith(".csv"):
+                                        texts.append(_decode(z.read(nm)))
+                            elif b"<html" not in bb[:500].lower() and b"," in bb[:2000]:
+                                texts.append(_decode(bb))
+                            if texts:
+                                break
+                        except Exception as e:
+                            log.append("%s ✗ %s" % (l[:60], str(e)[:80]))
                 if texts:
                     break
             except Exception as e:
