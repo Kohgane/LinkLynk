@@ -92,10 +92,18 @@ input:focus,textarea:focus{border-color:var(--ac)}
    <label>소속 (경찰서 · 부서)</label><input id="aOrg" placeholder="○○경찰서 형사과 강력1팀">
    <label>경찰 메일</label><input id="aMail" type="email" placeholder="아이디@police.go.kr" autocomplete="email">
    <label>휴대폰</label><input id="aPh" type="tel" placeholder="010-0000-0000" autocomplete="tel">
+   <label>초대 코드 <small style="color:#5f7190">(동료에게 받았으면 — 메일 인증 없이 바로 열림)</small></label><input id="aInv" placeholder="없으면 비워 두세요" autocapitalize="characters" autocomplete="off">
    <label class="chk"><input type="checkbox" id="aAgree"><span>수사·치안 목적으로만 쓰고, 화면 내용을 외부에 넘기지 않습니다. 모든 조회는 계정별로 기록되며 소속 확인 연락이 갈 수 있습니다.</span></label>
    <button class="btn" id="aGo">승인 신청</button>
    <div class="err" id="aErr"></div>
   </div>
+  <div id="gVerify" class="hid">
+   <p class="wait"><b id="vTitle">경찰 메일로 인증번호를 보냈습니다.</b><br><span id="vSub">받은편지함·스팸함에서 [CCTV 레이다] 메일을 찾아 6자리 번호를 넣어 주세요. 15분 동안 유효합니다.</span></p>
+   <input id="vCode" inputmode="numeric" maxlength="6" placeholder="인증번호 6자리" autocomplete="one-time-code" style="font:500 22px var(--mono);letter-spacing:.4em;text-align:center">
+   <button class="btn" id="vGo">확인</button><button class="btn ghost" id="vRe">인증번호 다시 받기</button>
+   <div class="err" id="vErr"></div>
+  </div>
+  <div id="gHeld" class="hid"><p class="wait"><b>이상 조회로 잠시 멈췄습니다.</b><br>짧은 시간에 조회가 몰렸거나 여러 시·도를 넘나들어 자동으로 멈춘 상태입니다. 관리자가 확인하면 다시 열립니다.</p><button class="btn ghost" id="hRe">다시 보기</button></div>
   <div id="gWait" class="hid">
    <p class="wait"><b>신청이 접수됐습니다.</b><br>소속 경찰서로 신원을 확인한 뒤 승인합니다. 승인되면 이 기기에서 바로 열립니다.<br>같은 기기·같은 브라우저로 다시 들어와 주세요.</p>
    <button class="btn ghost" id="wRe">승인됐는지 다시 보기</button>
@@ -109,6 +117,7 @@ input:focus,textarea:focus{border-color:var(--ac)}
  <div id="top">
   <input id="q" placeholder="주소 · 건물 · 상호 검색" enterkeyhint="search" autocomplete="off">
   <button class="ib" id="bMe" title="내 위치">◎</button>
+  <button class="ib" id="bInv" title="동료 초대">✉</button>
   <div id="sres" class="hid"></div>
  </div>
  <div id="map"></div>
@@ -134,11 +143,16 @@ function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clear
 function copy(t,msg){(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast(msg||'복사했습니다')).catch(()=>{const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');toast(msg||'복사했습니다')}catch(e){}a.remove()})}
 
 /* ── 관문 ── */
-function gate(st){$('gApply').classList.toggle('hid',st!=='none');$('gWait').classList.toggle('hid',st!=='pending');$('gBlock').classList.toggle('hid',st!=='blocked')}
-function check(){if(!TOK){gate('none');return}api('/cctv/api/me').then(j=>{if(j.status==='ok'){$('gate').classList.add('hid');$('app').classList.remove('hid');boot(j)}else gate(j.status==='pending'||j.status==='blocked'?j.status:'none')})}
-$('aGo').onclick=()=>{const b={name:$('aName').value,rnk:$('aRnk').value,org:$('aOrg').value,email:$('aMail').value,phone:$('aPh').value,agree:$('aAgree').checked};
+function gate(st){const v=st==='verify'||st==='reverify';$('gApply').classList.toggle('hid',st!=='none');$('gVerify').classList.toggle('hid',!v);$('gHeld').classList.toggle('hid',st!=='held');$('gWait').classList.toggle('hid',st!=='pending');$('gBlock').classList.toggle('hid',st!=='blocked');
+ if(st==='reverify'){$('vTitle').textContent='6개월이 지나 경찰 메일로 다시 확인합니다.'}}
+function check(){if(!TOK){gate('none');return}api('/cctv/api/me').then(j=>{if(j.status==='ok'){$('gate').classList.add('hid');$('app').classList.remove('hid');if(!map)boot(j)}else gate(['pending','blocked','verify','reverify','held'].includes(j.status)?j.status:'none')})}
+$('vGo').onclick=()=>{$('vErr').textContent='';api('/cctv/api/verify',{method:'POST',body:JSON.stringify({code:$('vCode').value})}).then(j=>{if(!j.ok){$('vErr').textContent=j.err||'실패';return}check()})};
+$('vCode').addEventListener('input',()=>{if($('vCode').value.replace(/\D/g,'').length===6)$('vGo').click()});
+$('vRe').onclick=()=>{$('vErr').textContent='';api('/cctv/api/resend',{method:'POST'}).then(j=>{$('vErr').textContent=j.ok?'다시 보냈습니다':(j.err||'메일을 못 보냈습니다. 동료에게 초대 코드를 받아 주세요')})};
+$('hRe').onclick=check;
+$('aGo').onclick=()=>{const b={name:$('aName').value,rnk:$('aRnk').value,org:$('aOrg').value,email:$('aMail').value,phone:$('aPh').value,invite:$('aInv').value,agree:$('aAgree').checked};
  $('aErr').textContent='';$('aGo').disabled=true;
- api('/cctv/api/apply',{method:'POST',body:JSON.stringify(b)}).then(j=>{$('aGo').disabled=false;if(!j.ok){$('aErr').textContent=j.err||'실패';return}TOK=j.tok;try{localStorage.setItem('ct_tok',TOK)}catch(e){}gate('pending')})};
+ api('/cctv/api/apply',{method:'POST',body:JSON.stringify(b)}).then(j=>{$('aGo').disabled=false;if(!j.ok){$('aErr').textContent=j.err||'실패';return}TOK=j.tok;try{localStorage.setItem('ct_tok',TOK)}catch(e){}if(j.status==='ok'){check();return}gate('verify');if(j.sent===false)$('vErr').textContent='메일 발송이 막혔습니다. 잠시 뒤 다시 받거나, 동료에게 초대 코드를 받아 주세요'})};
 $('wRe').onclick=check;
 
 /* ── 지도 ── */
@@ -216,6 +230,15 @@ function addForm(){if(!pt)return;
  $('modal').classList.remove('hid');
  $('pX').onclick=()=>$('modal').classList.add('hid');
  $('pGo').onclick=()=>{const p=xm.getLatLng();api('/cctv/api/priv',{method:'POST',body:JSON.stringify({lat:p.lat,lng:p.lng,place:$('pPl').value,contact:$('pCt').value,cam:$('pCam').value,memo:$('pMemo').value})}).then(j=>{if(!j.ok){$('pErr').textContent=j.err||'실패';return}$('modal').classList.add('hid');toast('등록했습니다');setPt(pt[0],pt[1])})}}
+function invView(){api('/cctv/api/invite').then(j=>{if(!j.ok)return;
+ $('mBody').innerHTML='<h1 style="font-size:18px;margin:0 0 4px">동료 초대</h1><p class="sub">초대 코드를 받은 동료는 메일 인증 없이 바로 들어옵니다. 누가 누구를 초대했는지 남고, 문제가 생기면 초대한 사람까지 함께 멈춥니다. 남은 초대장 <b>'+j.left+'</b>장.</p>'+
+ (j.list.length?j.list.map(x=>'<div class="kv"><span><b style="font-family:var(--mono);letter-spacing:.12em">'+esc(x.code)+'</b> <small style="color:var(--mu)">'+esc(x.at)+'</small></span>'+(x.used?'<small style="color:var(--ok)">'+esc(x.used)+' 가입</small>':'<button class="tel" data-t="'+esc(x.code)+'">복사</button>')+'</div>').join(''):'<div class="empty">아직 만든 초대장이 없습니다.</div>')+
+ '<button class="btn" id="iNew"'+(j.left?'':' disabled')+'>초대장 만들기</button><button class="btn ghost" id="iX">닫기</button><div class="err" id="iErr"></div>';
+ $('modal').classList.remove('hid');
+ $('mBody').querySelectorAll('.tel').forEach(b=>b.onclick=()=>copy(location.origin+'/cctv  초대 코드: '+b.dataset.t,'초대 코드를 복사했습니다'));
+ $('iX').onclick=()=>$('modal').classList.add('hid');
+ $('iNew').onclick=()=>api('/cctv/api/invite',{method:'POST'}).then(k=>{if(!k.ok){$('iErr').textContent=k.err||'실패';return}invView()})})}
+$('bInv').onclick=invView;
 check();
 })();
 </script>
