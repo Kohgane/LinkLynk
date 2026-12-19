@@ -1170,16 +1170,10 @@ code{background:#141a24;padding:1px 5px;border-radius:4px;font-size:13px}
 <p><b>Location and search.</b> The app uses your location with permission or a point you select to find facilities. Searches can send coordinates and search terms to our server and map or search providers. You may search manually without granting location access.</p>
 <p><b>Reports.</b> If you submit a restroom, its location, name and facility details can be stored and shown to other users. Seat-type votes are tallied by location. Do not include personal details in reports. Contact us to correct or remove a report.</p>
 <p><b>Optional account.</b> Browsing does not require an account. If you use Apple sign-in on iOS or Google sign-in on Android, our service processes the account identifier and any name and email provided for account access and sync. The account menu lets you delete the account and its synced records across our apps. Public facility reports are separate.</p>
-<h2>What we do not collect</h2>
-<ul>
-<li>No advertising identifiers</li>
-<li>No contacts, photos, files or device identifiers</li>
-<li>No analytics or tracking cookies</li>
-<li>No background or continuous location tracking</li>
-</ul>
-
+<h2>Device access and advertising</h2>
+<p>We do not request background location tracking, device contacts or your photo library for facility searches. The iOS app disables the website's advertising banner. On the apps.kohganemultishop.org website, Google AdSense may serve ads and use cookies or identifiers. See <a href="https://policies.google.com/technologies/partner-sites">how Google uses data on partner sites</a>.</p>
 <h2>Third parties</h2>
-<p>Depending on the location and feature, searches, maps and images may use Photon, Nominatim, Overpass, Wikimedia, Esri, Naver or Tencent. We use Supabase for facility reports.</p>
+<p>Depending on the location and feature, searches, maps, imagery and directions may use Photon, Nominatim, Overpass, Wikidata, Esri, Kakao, Naver, Tencent, Baidu, Amap, Apple Maps or Google Maps. We use Supabase for facility reports.</p>
 <p>Map tiles are served by <a href="https://www.openstreetmap.org/" target="_blank" rel="noopener">OpenStreetMap</a>.
 When the map is displayed, your browser requests tiles directly from their
 servers, which receive your IP address as part of any normal web request.
