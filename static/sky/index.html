@@ -225,16 +225,23 @@ function takeFile(f,fromAlbum){
 $('pick').onchange=e=>{takeFile(e.target.files[0],false);e.target.value=''};
 $('pickA').onchange=e=>{takeFile(e.target.files[0],true);e.target.value=''};
 
+function previewPhoto(rec){
+ if(rec.t)return rec.t;
+ const canvas=document.createElement('canvas');canvas.width=3;canvas.height=1;
+ const ctx=canvas.getContext('2d');
+ rec.c.forEach((color,i)=>{ctx.fillStyle=color;ctx.fillRect(i,0,1,1)});
+ return canvas.toDataURL();
+}
 function render(){
  const o=store();
- if(o[D]){$('todayPh').innerHTML='<img src="'+o[D].t+'">';$('chips').innerHTML=o[D].c.map(c=>'<i style="background:'+c+'"></i>').join('')}
+ if(o[D]){$('todayPh').innerHTML='<img src="'+previewPhoto(o[D])+'">';$('chips').innerHTML=o[D].c.map(c=>'<i style="background:'+c+'"></i>').join('')}
  const cal=$('cal');cal.innerHTML='';
  const base=new Date(2023,0,1);// 일요일
  for(let i=0;i<7;i++){const s=document.createElement('div');s.className='dow';s.textContent=new Intl.DateTimeFormat(LANG,{weekday:'narrow'}).format(new Date(2023,0,1+i));cal.appendChild(s)}
  const first=new Date(Y,M,1).getDay(),days=new Date(Y,M+1,0).getDate();
  for(let i=0;i<first;i++)cal.appendChild(document.createElement('div'));
  for(let d=1;d<=days;d++){const el=document.createElement('div');el.className='day'+(d===D?' todaycell':'');const rec=o[d];
-  if(rec){el.classList.add('fill');el.innerHTML='<img src="'+rec.t+'"><span>'+d+'</span>';el.style.borderColor=rec.c[0]+'66'}
+  if(rec){el.classList.add('fill');el.innerHTML='<img src="'+previewPhoto(rec)+'"><span>'+d+'</span>';el.style.borderColor=rec.c[0]+'66'}
   else{el.innerHTML='<span>'+d+'</span>';if(d<D){el.classList.add('pickable');el.onclick=()=>{target=d;$('pickA').click()}}}
   cal.appendChild(el)}
  const strip=$('strip');strip.innerHTML='';let cnt=0;
@@ -255,7 +262,7 @@ function applyTheme(){const t=theme(),L=$('bgL');clearInterval(shufT);
  let src=null;
  if(t.mode==='photo')src=LS.get('sky_bgimg',null);
  else if(t.mode==='last')src=LS.get('sky_last',null);
- else if(t.mode==='shuffle'){const o=store(),ks=Object.keys(o);if(ks.length){const go=()=>{const k=ks[Math.floor(Math.random()*ks.length)];L.style.backgroundImage='url('+o[k].t+')';L.style.filter='blur(14px) saturate(1.2)';accentFrom(o[k].c[0]);};go();L.classList.add('on');document.body.classList.add('themed');if(ks.length>1)shufT=setInterval(go,9000);return;}}
+ else if(t.mode==='shuffle'){const o=store(),ks=Object.keys(o);if(ks.length){const go=()=>{const k=ks[Math.floor(Math.random()*ks.length)];L.style.backgroundImage='url('+previewPhoto(o[k])+')';L.style.filter='blur(14px) saturate(1.2)';accentFrom(o[k].c[0]);};go();L.classList.add('on');document.body.classList.add('themed');if(ks.length>1)shufT=setInterval(go,9000);return;}}
  L.style.filter='';
  if(src){L.style.backgroundImage='url('+src+')';L.classList.add('on');document.body.classList.add('themed');accentFrom(t.mode==='photo'?t.acc:LS.get('sky_lastc',null));}
  else{L.classList.remove('on');document.body.classList.remove('themed');document.documentElement.style.removeProperty('--acc');}}

@@ -1161,22 +1161,17 @@ a{color:#5f9fe0}
 code{background:#141a24;padding:1px 5px;border-radius:4px;font-size:13px}
 </style></head><body><div class="w">
 <h1>Privacy Policy</h1>
-<p class="d">GottaGo - Restroom Finder &middot; Last updated: 2 September 2026</p>
+<p class="d">GottaGo - Restroom Finder &middot; Last updated: 19 December 2026</p>
 
 <h2>Who we are</h2>
 <p>GottaGo is operated by alaz ltd. Contact: <a href="mailto:cigua7134@gmail.com">cigua7134@gmail.com</a></p>
 
 <h2>What we collect</h2>
-<p><b>Location.</b> When you tap "Find restrooms near me", your device asks for
-permission and sends your coordinates to our server so we can calculate which
-restrooms are nearest to you. This happens only when you tap that button.</p>
-<p>We do <b>not</b> store your location. The coordinates are used to compute
-distances and are discarded once the response is sent. They are not linked to
-any identifier and are not used to build a profile of you.</p>
-
+<p><b>Location and search.</b> The app uses your location with permission or a point you select to find facilities. Searches can send coordinates and search terms to our server and map or search providers. You may search manually without granting location access.</p>
+<p><b>Reports.</b> If you submit a restroom, its location, name and facility details can be stored and shown to other users. Seat-type votes are tallied by location. Do not include personal details in reports. Contact us to correct or remove a report.</p>
+<p><b>Optional account.</b> Browsing does not require an account. If you use Apple sign-in on iOS or Google sign-in on Android, our service processes the account identifier and any name and email provided for account access and sync. The account menu lets you delete the account and its synced records across our apps. Public facility reports are separate.</p>
 <h2>What we do not collect</h2>
 <ul>
-<li>No account, name, email address or phone number</li>
 <li>No advertising identifiers</li>
 <li>No contacts, photos, files or device identifiers</li>
 <li>No analytics or tracking cookies</li>
@@ -1184,6 +1179,7 @@ any identifier and are not used to build a profile of you.</p>
 </ul>
 
 <h2>Third parties</h2>
+<p>Depending on the location and feature, searches, maps and images may use Photon, Nominatim, Overpass, Wikimedia, Esri, Naver or Tencent. We use Supabase for facility reports.</p>
 <p>Map tiles are served by <a href="https://www.openstreetmap.org/" target="_blank" rel="noopener">OpenStreetMap</a>.
 When the map is displayed, your browser requests tiles directly from their
 servers, which receive your IP address as part of any normal web request.
@@ -1201,8 +1197,7 @@ Street and district names are resolved using the Photon geocoding service.</p>
 collect any information from them.</p>
 
 <h2>Your rights</h2>
-<p>Because we do not store personal data, there is nothing to export or erase
-on request. If you believe we hold information about you, write to the address
+<p>For access, correction or deletion requests, write to the address
 above and we will respond within 30 days.</p>
 
 <h2>Changes</h2>

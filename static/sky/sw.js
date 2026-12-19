@@ -1,5 +1,5 @@
 /* sky — 오프라인 캐시 + 알림 */
-const V='sky@3',PRE=["/sky/", "/sky/manifest.json", "/sky/icon-192.png", "/sky/icon-512.png", "/kg/acct.js"],HOME='/sky/';
+const V='sky@4',PRE=["/sky/", "/sky/manifest.json", "/sky/icon-192.png", "/sky/icon-512.png", "/kg/acct.js?v=2"],HOME='/sky/';
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>Promise.all(PRE.map(u=>fetch(u,{cache:'reload'}).then(r=>r.ok&&c.put(u,r)).catch(()=>{})))).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==V&&(k.startsWith(V.split('@')[0]+'@')||k==='majak-v1')).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 const SKIP=/\/api\/|pagead|googlesyndication|doubleclick|adservice|tosspayments|google-analytics|googletagmanager/;

@@ -20,8 +20,53 @@
     const h = { 'Content-Type': 'application/json' }; if (acct && acct.tok) h['X-KG-Auth'] = acct.tok;
     try { const r = await fetch(p, body ? { method: 'POST', headers: h, body: JSON.stringify(body) } : { headers: h, cache: 'no-store' }); const j = await r.json().catch(() => ({})); j._st = r.status; return j } catch (e) { return { ok: false, err: '연결 실패' } }
   };
-  // ── 동기화: 이 앱의 localStorage 통째로 ──
-  function snap() { const o = {}; let n = 0; for (let i = 0; i < LS.length; i++) { const k = LS.key(i); if (!k || SKIP.test(k)) continue; const v = g(k); if (v == null || v.length > 120000) continue; n += v.length; if (n > 380000) break; o[k] = v } return o }
+  // SameSky photos stay on the device, including when another app shares the origin.
+  const monthKey = /^sky_\d{4}-\d{2}$/;
+  function syncValue(k, v) {
+    if (SKIP.test(k) || typeof v !== 'string') return null;
+    if (APP !== 'sky') return /^(sky_|skf_)/.test(k) ? null : v;
+    if (monthKey.test(k)) {
+      try {
+        const days = {};
+        for (const [d, rec] of Object.entries(JSON.parse(v))) {
+          if (!/^(?:[1-9]|[12]\d|3[01])$/.test(d) || !Array.isArray(rec?.c) ||
+              rec.c.length !== 3 || !rec.c.every(x => typeof x === 'string' && /^#[\da-f]{6}$/i.test(x))) continue;
+          days[d] = { c: rec.c, h: Number.isInteger(rec.h) ? rec.h : 0 };
+        }
+        return JSON.stringify(days);
+      } catch { return null }
+    }
+    return /^(sky_(lang|theme|lastc|seenhelp)|skf_(min|snd|stats))$/.test(k) && !/data:image/i.test(v) ? v : null;
+  }
+  function snap() {
+    const o = {}; let n = 0;
+    for (let i = 0; i < LS.length; i++) {
+      const k = LS.key(i); if (!k) continue;
+      const v = syncValue(k, g(k)); if (v == null || v.length > 120000) continue;
+      if (n + v.length > 380000) continue;
+      n += v.length; o[k] = v;
+    }
+    return o;
+  }
+  function restore(data) {
+    const incoming = new Map();
+    for (const [k, raw] of Object.entries(data)) {
+      const v = syncValue(k, raw); if (v == null) continue;
+      if (APP !== 'sky' || !monthKey.test(k)) { incoming.set(k, v); continue }
+      // Keep existing photos on this device. A new device renders the palette instead.
+      let local = {};
+      try { local = JSON.parse(g(k) || '{}') || {} } catch {}
+      const days = JSON.parse(v);
+      for (const [d, rec] of Object.entries(local)) {
+        if (rec?.t && Array.isArray(rec.c)) days[d] = rec;
+      }
+      incoming.set(k, JSON.stringify(days));
+    }
+    for (const k of Object.keys(snap())) {
+      if (!incoming.has(k) && !(APP === 'sky' && monthKey.test(k))) _rem.call(LS, k);
+    }
+    incoming.forEach((v,k) => _set.call(LS,k,v));
+  }
   let dirty = false, pushT = null, applying = false;
   const _set = Storage.prototype.setItem, _rem = Storage.prototype.removeItem;
   Storage.prototype.setItem = function (k, v) { _set.call(this, k, v); if (this === LS && !applying && acct && !SKIP.test(k)) mark() };
@@ -30,13 +75,15 @@
   async function push() { if (!acct || !dirty) return; dirty = false; const ts = Date.now() / 1000; const r = await api('/api/acct/kv', { app: APP, data: snap(), ts }); if (r.ok) _set.call(LS, 'kg_sync_' + APP, String(ts)); else if (r._st === 401) gone(); else dirty = true }
   document.addEventListener('visibilitychange', () => { if (document.hidden) push() });
   async function pull(first) {
-    const r = await api('/api/acct/kv?app=' + APP); if (r._st === 401) return gone();
+    const r = await api('/api/acct/kv?format=2&app=' + APP); if (r._st === 401) return gone();
     if (!r.ok) return;
     const mine = +(g('kg_sync_' + APP) || 0);
     if (r.data && r.ts > mine) {
       // 서버가 더 새것: 이 기기 기록을 서버 것으로 갈아끼우고 한 번 새로 연다
       if (first && Object.keys(snap()).length && !confirm('이 계정에 저장된 기록을 불러올까요?\n(이 기기의 지금 기록은 계정 기록으로 바뀝니다)')) { dirty = true; return push() }
-      applying = true; Object.keys(snap()).forEach(k => _rem.call(LS, k)); Object.entries(r.data).forEach(([k, v]) => _set.call(LS, k, v)); _set.call(LS, 'kg_sync_' + APP, String(r.ts)); applying = false;
+      applying = true;
+      try { restore(r.data); _set.call(LS, 'kg_sync_' + APP, String(r.ts)) }
+      finally { applying = false }
       toast('계정 기록을 불러왔습니다'); setTimeout(() => location.reload(), 700)
     } else { dirty = true; push() }
   }
