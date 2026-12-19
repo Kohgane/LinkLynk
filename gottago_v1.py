@@ -850,7 +850,7 @@ button{font:inherit;cursor:pointer}
 <script>
 var OUT=document.getElementById("out"),GO=document.getElementById("go"),BACK=document.getElementById("back");
 var MAPEL=document.getElementById("map");
-var MODE="wc",free=0,wc=0,pub=0,seat=0,last=null,map=null,layer=null,marks=[],me=null,meMark=null;
+var MODE="wc",free=0,wc=0,pub=0,seat=0,last=null,map=null,layer=null,marks=[],me=null,meMark=null,searchSeq=0;
 var KO=/^ko/i.test(navigator.language||"");
 var KD={"Find restrooms near me":"내 주변 화장실 찾기","Locating...":"내 위치 찾는 중…","Free only":"무료만","Wheelchair":"휠체어","Public only":"공중화장실만",
 "Tap the button to see the nearest restrooms.":"위치를 켜면 가장 가까운 화장실이 바로 나옵니다.","Geolocation not supported.":"이 기기는 위치를 지원하지 않습니다.",
@@ -866,13 +866,18 @@ var KD={"Find restrooms near me":"내 주변 화장실 찾기","Locating...":"�
 function T(t){return KO&&KD[t]?KD[t]:t;}
 function esc(t){var d=document.createElement("div");d.textContent=t==null?"":t;return d.innerHTML;}
 function home(){
+  ++searchSeq;
+  GO.disabled=false;GO.textContent=GOTXT();
+  HB.classList.remove("on");
+  document.getElementById("addBtn").classList.remove("on");
   last=null; MAPEL.classList.remove("on"); BACK.classList.remove("on");
   OUT.innerHTML='<div class="msg">'+T("Tap the button to see the nearest restrooms.")+'<div class="chips" id="chips"></div></div>';
   fillChips("chips");
 }
 function fillChips(id){
+  var target=document.getElementById(id);
   fetch("/api/gg/cities").then(function(r){return r.json();}).then(function(d){
-    var c=document.getElementById(id); if(!c||!d.ok)return;
+    var c=document.getElementById(id); if(!c||c!==target||!d.ok)return;
     d.cities.forEach(function(x){
       var b=document.createElement("button");
       b.textContent=x.label+" ("+x.count+")";
@@ -901,13 +906,16 @@ tg("fwc",function(){wc=wc?0:1;});
 tg("fpub",function(){pub=pub?0:1;});
 tg("fseat",function(){seat=seat?0:1;});
 GO.onclick=function(){
+  var seq=++searchSeq;
   if(!navigator.geolocation){OUT.innerHTML='<div class="msg">'+T("Geolocation not supported.")+'</div>';return;}
   GO.disabled=true;GO.textContent=T("Locating...");
   navigator.geolocation.getCurrentPosition(function(p){
+    if(seq!==searchSeq)return;
     GO.disabled=false;GO.textContent=GOTXT();
     me=[p.coords.latitude,p.coords.longitude];SP=null;
     query(me[0],me[1],!!last);
   },function(){
+    if(seq!==searchSeq)return;
     GO.disabled=false;GO.textContent=GOTXT();
     OUT.innerHTML='<div class="msg">'+T("Location permission denied.")+'<br>'+T("Pick a city below.")+'<div class="chips" id="chips2"></div></div>';
     fillChips("chips2");
@@ -918,7 +926,7 @@ document.getElementById("locb").onclick=function(e){e.stopPropagation();
   if(map&&me){map.setView(me,17);if(meMark)meMark.openPopup();}
   GO.onclick();};
 // 앱을 열면 바로 내 위치로 찾는다(버튼 누를 필요 없음)
-setTimeout(function(){GO.onclick();},250);
+setTimeout(function(){if(!searchSeq)GO.onclick();},250);
 /* 장소 검색 · 지도 옮겨서 '이 지역에서 다시 찾기' — 내 위치 말고 아무 데나 */
 var SP=null,PROG=0,HB=document.getElementById("hereb"),SQ=document.getElementById("sq"),SR=document.getElementById("sres");
 if(KO){SQ.placeholder=T(SQ.placeholder);HB.textContent=T(HB.textContent);}
@@ -1094,12 +1102,15 @@ function phMapq(lat,lng,cn){var q=encodeURIComponent(cn?"药店":"pharmacy"),h='
   h+='<a target="_blank" href="https://maps.apple.com/?q='+q+'&sll='+lat+','+lng+'">Apple</a><a target="_blank" href="https://www.google.com/maps/search/'+q+'/@'+lat+','+lng+',16z">Google</a>';
   return h+'</div></div>';}
 function query(lat,lng,keep){
+  var seq=++searchSeq;
+  GO.disabled=false;GO.textContent=GOTXT();
   last=[lat,lng];
   BACK.classList.add("on");
   if(!keep){ try{history.pushState({r:1},"","#results");}catch(e){} }
   OUT.innerHTML='<div class="msg">'+T("Searching...")+'</div>';
   fetch(MODE==="ph"?"/api/gg/pharm?lat="+lat+"&lng="+lng+(free?"&h24=1":""):"/api/gg/near?lat="+lat+"&lng="+lng+(free?"&free=1":"")+(wc?"&wc=1":"")+(pub?"&pub=1":"")+(seat?"&seat=1":""))
    .then(function(r){return r.json();}).then(function(d){
+    if(seq!==searchSeq)return;
     if(!d.ok){OUT.innerHTML='<div class="msg">'+esc(d.error)+'</div>';return;}
     if(!d.covered){
       MAPEL.classList.remove("on");
@@ -1142,7 +1153,7 @@ function query(lat,lng,keep){
           MAPEL.scrollIntoView({behavior:"smooth",block:"center"});}
       };
     });
-   }).catch(function(){OUT.innerHTML='<div class="msg">'+T("Request failed.")+'</div>';});
+   }).catch(function(){if(seq===searchSeq)OUT.innerHTML='<div class="msg">'+T("Request failed.")+'</div>';});
 }
 </script></body></html>"""
 
