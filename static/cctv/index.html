@@ -149,7 +149,7 @@ function gate(st){const v=st==='verify'||st==='reverify';$('gApply').classList.t
 let PRO=false,GST='none';
 function pub(){$('gate').classList.add('hid');$('app').classList.remove('hid');if(!map)boot({});else setTimeout(()=>map.invalidateSize(),60)}
 function openGate(){gate(GST);$('app').classList.add('hid');$('gate').classList.remove('hid')}
-function check(){if(!TOK){PRO=false;GST='none';pub();return}api('/cctv/api/me').then(j=>{if(j.status==='ok'){PRO=true;GST='ok';$('gate').classList.add('hid');$('app').classList.remove('hid');if(!map)boot(j);else if(pt)setPt(pt[0],pt[1])}else{PRO=false;GST=['pending','blocked','verify','reverify','held'].includes(j.status)?j.status:'none';if(['verify','reverify'].includes(GST)&&!$('gate').classList.contains('hid')){gate(GST);return}pub()}}).catch(pub)}
+function check(){if(!TOK){PRO=false;GST='none';pub();return}api('/cctv/api/me').then(j=>{if(j.status==='ok'){PRO=true;GST='ok';$('gate').classList.add('hid');$('app').classList.remove('hid');if(!map)boot(j);else if(pt)setPt(pt[0],pt[1])}else{PRO=false;GST=['public','pending','blocked','verify','reverify','held'].includes(j.status)?j.status:'none';if(['verify','reverify'].includes(GST)&&!$('gate').classList.contains('hid')){gate(GST);return}pub()}}).catch(pub)}
 $('gX').onclick=pub;
 $('vGo').onclick=()=>{$('vErr').textContent='';api('/cctv/api/verify',{method:'POST',body:JSON.stringify({code:$('vCode').value})}).then(j=>{if(!j.ok){$('vErr').textContent=j.err||'실패';return}check()})};
 $('vCode').addEventListener('input',()=>{if($('vCode').value.replace(/\D/g,'').length===6)$('vGo').click()});
@@ -236,19 +236,21 @@ function addForm(){if(!pt)return;
  $('modal').classList.remove('hid');
  $('pX').onclick=()=>$('modal').classList.add('hid');
  $('pGo').onclick=()=>{const p=xm.getLatLng();api('/cctv/api/priv',{method:'POST',body:JSON.stringify({lat:p.lat,lng:p.lng,place:$('pPl').value,contact:$('pCt').value,cam:$('pCam').value,memo:$('pMemo').value})}).then(j=>{if(!j.ok){$('pErr').textContent=j.err||'실패';return}$('modal').classList.add('hid');toast('등록했습니다');setPt(pt[0],pt[1])})}}
-function invView(){api('/cctv/api/invite').then(j=>{if(!j.ok)return;
- $('mBody').innerHTML='<h1 style="font-size:18px;margin:0 0 4px">동료 초대</h1><p class="sub">초대 코드를 받은 동료는 메일 인증 없이 바로 들어옵니다. 누가 누구를 초대했는지 남고, 문제가 생기면 초대한 사람까지 함께 멈춥니다. 남은 초대장 <b>'+j.left+'</b>장.</p>'+
+function invView(){(GST==='public'?Promise.resolve({ok:true}):api('/cctv/api/invite')).then(j=>{if(!j.ok)return;
+ $('mBody').innerHTML=(GST==='public'?
+ '<p class="sub">이 계정은 공공 지도만 이용할 수 있습니다.</p><button class="btn ghost" id="iX">닫기</button><div class="err" id="iErr"></div>':
+ '<h1 style="font-size:18px;margin:0 0 4px">동료 초대</h1><p class="sub">초대 코드를 받은 동료는 메일 인증 없이 바로 들어옵니다. 누가 누구를 초대했는지 남고, 문제가 생기면 초대한 사람까지 함께 멈춥니다. 남은 초대장 <b>'+j.left+'</b>장.</p>'+
  (j.list.length?j.list.map(x=>'<div class="kv"><span><b style="font-family:var(--mono);letter-spacing:.12em">'+esc(x.code)+'</b> <small style="color:var(--mu)">'+esc(x.at)+'</small></span>'+(x.used?'<small style="color:var(--ok)">'+esc(x.used)+' 가입</small>':'<button class="tel" data-t="'+esc(x.code)+'">복사</button>')+'</div>').join(''):'<div class="empty">아직 만든 초대장이 없습니다.</div>')+
- '<button class="btn" id="iNew"'+(j.left?'':' disabled')+'>초대장 만들기</button><button class="btn ghost" id="iX">닫기</button><div class="err" id="iErr"></div>'+
+ '<button class="btn" id="iNew"'+(j.left?'':' disabled')+'>초대장 만들기</button><button class="btn ghost" id="iX">닫기</button><div class="err" id="iErr"></div>')+
  '<div style="margin-top:18px;padding-top:12px;border-top:1px solid var(--ln,#2a313a)"><b style="font-size:14px">내 계정</b><p class="sub" style="margin:4px 0 8px"><a href="/cctv/privacy" style="color:inherit">개인정보처리방침</a> · 문의 cigua7134@gmail.com</p>'+
  '<button class="btn ghost" id="iDel" style="color:#ff6b6b">계정 삭제</button><div id="iDel2" class="hid"><p class="sub">신청 정보·조회 기록·초대장이 바로 지워지고 되돌릴 수 없습니다. 내가 등록한 사설 CCTV는 팀 자료라 남되 작성자 표시가 떨어집니다.</p><button class="btn" id="iDelGo" style="background:#c62828">삭제합니다</button></div></div>';
  $('modal').classList.remove('hid');
  $('mBody').querySelectorAll('.tel').forEach(b=>b.onclick=()=>copy(location.origin+'/cctv  초대 코드: '+b.dataset.t,'초대 코드를 복사했습니다'));
  $('iX').onclick=()=>$('modal').classList.add('hid');
- $('iNew').onclick=()=>api('/cctv/api/invite',{method:'POST'}).then(k=>{if(!k.ok){$('iErr').textContent=k.err||'실패';return}invView()});
+ if($('iNew'))$('iNew').onclick=()=>api('/cctv/api/invite',{method:'POST'}).then(k=>{if(!k.ok){$('iErr').textContent=k.err||'실패';return}invView()});
  $('iDel').onclick=()=>{$('iDel2').classList.remove('hid');$('iDel').classList.add('hid')};
- $('iDelGo').onclick=()=>api('/cctv/api/delete',{method:'POST'}).then(k=>{if(!k.ok){$('iErr').textContent=k.err||'실패';return}try{localStorage.clear()}catch(e){}location.reload()})})}
-$('bInv').onclick=()=>PRO?invView():openGate();
+ $('iDelGo').onclick=()=>api('/cctv/api/delete',{method:'POST'}).then(k=>{if(!k.ok){$('iErr').textContent=k.err||'실패';return}try{localStorage.removeItem('ct_tok')}catch(e){}location.reload()})})}
+$('bInv').onclick=()=>PRO||GST==='public'?invView():openGate();
 check();
 })();
 </script>

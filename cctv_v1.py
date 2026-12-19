@@ -55,9 +55,14 @@ def _user():
             "vage": float(r[8]) if r[8] is not None else None, "dage": float(r[9] or 0), "inv": r[10] or 0}
 
 
+def _investigator(u):
+    # Review sessions are never police credentials, including previously issued tokens.
+    return bool(u and u["status"] == "ok" and u.get("via") in ("mail", "invite"))
+
+
 def _need_ok():
     u = _user()
-    if not u or u["status"] != "ok":
+    if not _investigator(u):
         return None, (jsonify(ok=False, err="승인된 계정만 볼 수 있습니다"), 403)
     return u, None
 
@@ -68,7 +73,7 @@ _ANON = {}       # 인증 안 한 일반 이용자: IP별 조회 수(분·일)
 def _viewer():
     """공공 CCTV 지도는 누구나 본다(이미 공개된 행안부 자료). 인증한 수사관이면 계정을, 아니면 익명 표지를 준다."""
     u = _user()
-    if u and u["status"] == "ok":
+    if _investigator(u):
         return u, None
     ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "?").split(",")[0].strip()
     now = time.time(); day = time.strftime("%Y-%m-%d")
@@ -460,11 +465,9 @@ def apply():
     j = request.get_json(force=True, silent=True) or {}
     f = {k: (str(j.get(k) or "").strip())[:80] for k in ("name", "org", "rnk", "email", "phone")}
     inv = re.sub(r"[^A-Z0-9]", "", str(j.get("invite") or "").upper())[:12]
-    rv = _kv("review_code") or ""
-    review = bool(inv) and bool(rv) and secrets.compare_digest(inv, rv)      # 앱 심사용 코드: 경찰 메일 없이 들어온다
     if not all(f.values()):
         return jsonify(ok=False, err="빈 칸 없이 적어 주세요")
-    if not review and f["email"].lower().split("@")[-1] not in OK_MAIL:
+    if f["email"].lower().split("@")[-1] not in OK_MAIL:
         return jsonify(ok=False, err="경찰 메일(@police.go.kr)로만 신청할 수 있습니다")
     if not j.get("agree"):
         return jsonify(ok=False, err="이용 수칙에 동의해 주세요")
@@ -474,8 +477,8 @@ def apply():
         if c.fetchone()[0] > 30:
             return jsonify(ok=False, err="신청이 몰렸습니다. 잠시 뒤에 다시")
         by = None
-        if inv and not review:
-            c.execute("select i.by_user from cctv_inv i join cctv_user u on u.id=i.by_user where i.code=%s and i.used_by is null and u.status='ok'", (inv,))
+        if inv:
+            c.execute("select i.by_user from cctv_inv i join cctv_user u on u.id=i.by_user where i.code=%s and i.used_by is null and u.status='ok' and u.via in ('mail','invite')", (inv,))
             r = c.fetchone()
             if not r:
                 return jsonify(ok=False, err="초대 코드가 맞지 않거나 이미 쓰였습니다")
@@ -483,15 +486,15 @@ def apply():
         c.execute("""insert into cctv_user(tok,name,org,rnk,email,phone,status,via,inviter,invites_left)
                      values(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) returning id""",
                   (tok, f["name"], f["org"], f["rnk"], f["email"].lower(), re.sub(r"[^0-9\-]", "", f["phone"]),
-                   "ok" if (by or review) else "verify", "review" if review else ("invite" if by else "mail"), by,
-                   0 if review else (1 if by else 3)))
+                   "ok" if by else "verify", "invite" if by else "mail", by,
+                   1 if by else 3))
         uid = c.fetchone()[0]
         if by:
             c.execute("update cctv_inv set used_by=%s, used_at=now() where code=%s", (uid, inv))
-        if by or review:
+        if by:
             c.execute("update cctv_user set verified_at=now() where id=%s", (uid,))
-    _log(uid, "apply:" + ("review" if review else ("inv" if by else "mail")))
-    if by or review:
+    _log(uid, "apply:" + ("inv" if by else "mail"))
+    if by:
         return jsonify(ok=True, tok=tok, status="ok")
     sent = _mail_code(uid, tok, f["email"].lower())
     return jsonify(ok=True, tok=tok, status="verify", sent=sent)
@@ -540,6 +543,8 @@ def me():
     u = _user()
     if not u:
         return jsonify(ok=False, status="none")
+    if u["status"] == "ok" and not _investigator(u):
+        return jsonify(ok=True, status="public", invites=0)
     st = u["status"]
     if st == "ok" and u.get("via") == "mail" and u.get("vage") is not None and u["vage"] > REVERIFY_DAYS:
         tok = request.headers.get("X-CT") or ""
@@ -652,7 +657,7 @@ def _watch(u, lat, lng):
         why = ""
         if hr > 60:
             why = "한 시간 조회 %d회" % hr
-        elif len(sidos) > 3 and u.get("via") != "review":
+        elif len(sidos) > 3:
             why = "하루에 %d개 시도 조회(%s)" % (len(sidos), ",".join(sorted(sidos)))
         if why:
             c.execute("update cctv_user set status='held', hold_reason=%s where id=%s", (why, u["id"]))
